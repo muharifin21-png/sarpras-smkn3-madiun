@@ -1,8 +1,8 @@
-import { CheckCircle2, AlertTriangle, XCircle, X } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, Info, X } from 'lucide-react';
 
 export interface ToastMessage {
   id: string;
-  type: 'success' | 'warning' | 'error';
+  type: 'success' | 'warning' | 'error' | 'info';
   title: string;
   description?: string;
 }
@@ -26,14 +26,18 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
             ? CheckCircle2
             : toast.type === 'warning'
               ? AlertTriangle
-              : XCircle;
+              : toast.type === 'info'
+                ? Info
+                : XCircle;
 
         const iconColor =
           toast.type === 'success'
             ? 'text-[#15803D] bg-[#DCFCE7]'
             : toast.type === 'warning'
               ? 'text-[#B45309] bg-[#FEF3C7]'
-              : 'text-rose-600 bg-rose-50';
+              : toast.type === 'info'
+                ? 'text-[#2563EB] bg-[#EFF6FF]'
+                : 'text-rose-600 bg-rose-50';
 
         return (
           <div

@@ -10,7 +10,21 @@ import { exportToExcel, exportToPDF } from '../../utils/exportUtils';
 import { formatDateID, sanitizeExternalUrl } from '../../utils/formatters';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ExportButtons } from '../ui/ExportButtons';
+import { SearchableSelect, type SearchableSelectOption } from '../ui/SearchableSelect';
 import { StatusBadge } from '../ui/StatusBadge';
+
+const DAMAGE_STATUS_FILTER_OPTIONS: SearchableSelectOption[] = [
+  { value: 'Semua', label: 'Semua Status' },
+  { value: 'Menunggu', label: 'Menunggu' },
+  { value: 'Sedang Diperbaiki', label: 'Sedang Diperbaiki' },
+  { value: 'Selesai', label: 'Selesai' },
+];
+
+const DAMAGE_STATUS_OPTIONS: SearchableSelectOption[] = [
+  { value: 'Menunggu', label: 'Menunggu', badgeTone: 'warning' },
+  { value: 'Sedang Diperbaiki', label: 'Sedang Diperbaiki', badgeTone: 'neutral' },
+  { value: 'Selesai', label: 'Selesai', badgeTone: 'success' },
+];
 
 interface AdminDamageTabProps {
   db: SarprasDatabase;
@@ -125,23 +139,15 @@ export function AdminDamageTab({
 
       <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 w-fit">
-            {(['Semua', 'Menunggu', 'Sedang Diperbaiki', 'Selesai'] as const).map(
-              (st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    statusFilter === st
-                      ? 'bg-white text-[#0F172A] shadow-xs'
-                      : 'text-slate-600'
-                  }`}
-                >
-                  {st}
-                </button>
-              )
-            )}
+          <div className="w-full md:w-56">
+            <SearchableSelect
+              compact
+              value={statusFilter}
+              onChange={(val) => setStatusFilter(val as 'Semua' | DamageStatus)}
+              options={DAMAGE_STATUS_FILTER_OPTIONS}
+              ariaLabel="Filter status laporan kerusakan"
+              searchPlaceholder="Cari status laporan..."
+            />
           </div>
 
           <div className="relative w-full md:w-64">
@@ -244,20 +250,20 @@ export function AdminDamageTab({
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap items-center gap-2">
                           <StatusBadge status={report.status} />
-                          <select
-                            value={report.status}
-                            onChange={(e) =>
-                              onUpdateReport(report.id, {
-                                status: e.target.value as DamageStatus,
-                              })
-                            }
-                            aria-label={`Ubah status laporan ${report.location}`}
-                            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 focus:border-[#1E3A8A] focus:outline-none"
-                          >
-                            <option value="Menunggu">Menunggu</option>
-                            <option value="Sedang Diperbaiki">Sedang Diperbaiki</option>
-                            <option value="Selesai">Selesai</option>
-                          </select>
+                          <div className="w-40">
+                            <SearchableSelect
+                              compact
+                              value={report.status}
+                              onChange={(val) =>
+                                onUpdateReport(report.id, {
+                                  status: val as DamageStatus,
+                                })
+                              }
+                              options={DAMAGE_STATUS_OPTIONS}
+                              ariaLabel={`Ubah status laporan ${report.location}`}
+                              searchPlaceholder="Pilih status..."
+                            />
+                          </div>
                           <button
                             type="button"
                             onClick={() => setDeleteConfirm({ open: true, report })}

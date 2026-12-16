@@ -19,9 +19,11 @@ import type {
 import type { ParsedExcelStockRow } from '../../utils/excelImportExport';
 import { exportToExcel, exportToPDF } from '../../utils/exportUtils';
 import { formatDateID, getTodayISO } from '../../utils/formatters';
+import { useSessionDraft } from '../../hooks/useSessionDraft';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ExcelTemplateControls } from '../ui/ExcelTemplateControls';
 import { ExportButtons } from '../ui/ExportButtons';
+import { SearchableSelect, type SearchableSelectOption } from '../ui/SearchableSelect';
 import { LowStockBadge } from '../ui/StatusBadge';
 
 export type InventorySectionMode =
@@ -99,6 +101,21 @@ const UNITS = [
   'Botol',
 ];
 
+const UNIT_OPTIONS: SearchableSelectOption[] = UNITS.map((u) => ({
+  value: u,
+  label: u,
+}));
+
+const PRACTICE_SUBCAT_OPTIONS: SearchableSelectOption[] = [
+  { value: 'Bahan Kimia', label: 'Bahan Kimia' },
+  { value: 'Bahan Non-Kimia', label: 'Bahan Non-Kimia' },
+];
+
+const STOCK_FILTER_OPTIONS: SearchableSelectOption[] = [
+  { value: 'Semua', label: 'Semua Stok' },
+  { value: 'Menipis', label: 'Stok Menipis (< 5)' },
+];
+
 export function AdminInventoryTab({
   sectionMode,
   db,
@@ -136,25 +153,64 @@ export function AdminInventoryTab({
           ? 'Kelola Bahan Praktik — Bahan Kimia'
           : 'Kelola Bahan Praktik — Bahan Non-Kimia';
 
-  const [actionMode, setActionMode] = useState<'procurement' | 'pickup'>(
-    'procurement'
-  );
+  const defaultLocation =
+    sectionMode === 'bahan_kimia'
+      ? 'Lab Kimia Analis'
+      : sectionMode === 'bahan_non_kimia'
+        ? 'Bengkel TKR & TSM'
+        : sectionMode === 'air'
+          ? 'Gudang Sanitasi'
+          : 'Gudang Sarpras Utara';
+
+  const { draft: formDraft, updateDraft: updateFormDraft } = useSessionDraft<{
+    actionMode: 'procurement' | 'pickup';
+    procItemId: string;
+    procNewItemName: string;
+    procNewUnit: string;
+    procNewLocation: string;
+    procDate: string;
+    procQty: string;
+    procSupplier: string;
+    pickupItemId: string;
+    pickupDate: string;
+    pickupPic: string;
+    pickupUnitClass: string;
+    pickupQty: string;
+  }>(`si_sarpras_draft_admin_inv_${sectionMode}`, {
+    actionMode: 'procurement',
+    procItemId: '',
+    procNewItemName: '',
+    procNewUnit: isPractice ? 'Liter' : 'Pcs',
+    procNewLocation: defaultLocation,
+    procDate: getTodayISO(),
+    procQty: '5',
+    procSupplier: '',
+    pickupItemId: '',
+    pickupDate: getTodayISO(),
+    pickupPic: '',
+    pickupUnitClass: '',
+    pickupQty: '1',
+  });
+
+  const {
+    actionMode,
+    procItemId,
+    procNewItemName,
+    procNewUnit,
+    procNewLocation,
+    procDate,
+    procQty,
+    procSupplier,
+    pickupItemId,
+    pickupDate,
+    pickupPic,
+    pickupUnitClass,
+    pickupQty,
+  } = formDraft;
+
   const [stockFilter, setStockFilter] = useState<'Semua' | 'Menipis'>('Semua');
   const [searchQuery, setSearchQuery] = useState('');
-
-  // Procurement form
-  const [procItemId, setProcItemId] = useState('');
-  const [procDate, setProcDate] = useState(getTodayISO());
-  const [procQty, setProcQty] = useState('5');
-  const [procSupplier, setProcSupplier] = useState('');
   const [procSubmitting, setProcSubmitting] = useState(false);
-
-  // Stock pickup / usage form (Admin-only)
-  const [pickupItemId, setPickupItemId] = useState('');
-  const [pickupDate, setPickupDate] = useState(getTodayISO());
-  const [pickupPic, setPickupPic] = useState('');
-  const [pickupUnitClass, setPickupUnitClass] = useState('');
-  const [pickupQty, setPickupQty] = useState('1');
   const [pickupError, setPickupError] = useState('');
   const [pickupSubmitting, setPickupSubmitting] = useState(false);
 
@@ -164,15 +220,7 @@ export function AdminInventoryTab({
   const [newUnit, setNewUnit] = useState(isPractice ? 'Liter' : 'Pcs');
   const [newStock, setNewStock] = useState('10');
   const [newProcDate, setNewProcDate] = useState(getTodayISO());
-  const [newLocation, setNewLocation] = useState(
-    sectionMode === 'bahan_kimia'
-      ? 'Lab Kimia Analis'
-      : sectionMode === 'bahan_non_kimia'
-        ? 'Bengkel TKR & TSM'
-        : sectionMode === 'air'
-          ? 'Gudang Sanitasi'
-          : 'Gudang Sarpras Utara'
-  );
+  const [newLocation, setNewLocation] = useState(defaultLocation);
 
   // Edit item modal
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
@@ -252,6 +300,46 @@ export function AdminInventoryTab({
     });
   }, [db.usageRecords, category, fixedSubCategory, searchQuery]);
 
+  const procurementOptions: SearchableSelectOption[] = useMemo(
+    () =>
+      allItemsInSection.map((item) => ({
+        value: item.id,
+        label: item.name,
+        description: `Lokasi: ${item.location}`,
+        badge: `Sisa: ${item.currentStock} ${item.unit}`,
+        badgeTone:
+          item.currentStock <= 0
+            ? 'danger'
+            : item.currentStock < 5
+              ? 'warning'
+              : 'success',
+        keywords: `${item.location} ${item.unit}`,
+      })),
+    [allItemsInSection]
+  );
+
+  const pickupOptions: SearchableSelectOption[] = useMemo(
+    () =>
+      allItemsInSection.map((item) => ({
+        value: item.id,
+        label: item.name,
+        description: `Lokasi: ${item.location}`,
+        badge:
+          item.currentStock <= 0
+            ? 'Stok Habis'
+            : `Sisa: ${item.currentStock} ${item.unit}`,
+        badgeTone:
+          item.currentStock <= 0
+            ? 'danger'
+            : item.currentStock < 5
+              ? 'warning'
+              : 'success',
+        disabled: item.currentStock <= 0,
+        keywords: `${item.location} ${item.unit}`,
+      })),
+    [allItemsInSection]
+  );
+
   const selectedPickupItem = useMemo(
     () => allItemsInSection.find((i) => i.id === pickupItemId),
     [allItemsInSection, pickupItemId]
@@ -260,20 +348,29 @@ export function AdminInventoryTab({
   async function handleProcurementSubmit(e: React.FormEvent) {
     e.preventDefault();
     const qtyNum = Number(procQty);
-    if (!procItemId || !Number.isFinite(qtyNum) || qtyNum <= 0) return;
+    if ((!procItemId && !procNewItemName.trim()) || !Number.isFinite(qtyNum) || qtyNum <= 0) {
+      return;
+    }
 
     setProcSubmitting(true);
     try {
       await onRecordProcurement({
-        itemId: procItemId,
+        itemId: procItemId || undefined,
+        newItemName: !procItemId ? procNewItemName.trim() : undefined,
         category,
         subCategory: fixedSubCategory,
+        unit: !procItemId ? procNewUnit : undefined,
+        location: !procItemId ? procNewLocation.trim() || defaultLocation : undefined,
         receivedDate: procDate,
         quantity: qtyNum,
         supplier: procSupplier.trim() || 'Pengadaan Sekolah',
       });
-      setProcQty('5');
-      setProcSupplier('');
+      updateFormDraft({
+        procItemId: '',
+        procNewItemName: '',
+        procQty: '5',
+        procSupplier: '',
+      });
     } finally {
       setProcSubmitting(false);
     }
@@ -315,9 +412,11 @@ export function AdminInventoryTab({
         unitClass: pickupUnitClass.trim(),
         quantity: qtyNum,
       });
-      setPickupPic('');
-      setPickupUnitClass('');
-      setPickupQty('1');
+      updateFormDraft({
+        pickupPic: '',
+        pickupUnitClass: '',
+        pickupQty: '1',
+      });
     } catch (err) {
       setPickupError(
         err instanceof Error ? err.message : 'Gagal mencatat pengambilan stok.'
@@ -507,7 +606,7 @@ export function AdminInventoryTab({
           <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 w-fit">
             <button
               type="button"
-              onClick={() => setActionMode('procurement')}
+              onClick={() => updateFormDraft({ actionMode: 'procurement' })}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 actionMode === 'procurement'
                   ? 'bg-[#2563EB] text-white shadow-xs'
@@ -518,7 +617,7 @@ export function AdminInventoryTab({
             </button>
             <button
               type="button"
-              onClick={() => setActionMode('pickup')}
+              onClick={() => updateFormDraft({ actionMode: 'pickup' })}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 actionMode === 'pickup'
                   ? 'bg-[#080D1E] text-white shadow-xs'
@@ -531,95 +630,132 @@ export function AdminInventoryTab({
         </div>
 
         {actionMode === 'procurement' ? (
-          <form
-            onSubmit={handleProcurementSubmit}
-            className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end"
-          >
-            <div className="lg:col-span-2">
-              <label
-                htmlFor={`proc-date-${sectionMode}`}
-                className="block text-xs font-semibold text-slate-700 mb-1"
-              >
-                Tanggal Terima
-              </label>
-              <input
-                id={`proc-date-${sectionMode}`}
-                type="date"
-                required
-                value={procDate}
-                onChange={(e) => setProcDate(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
-              />
+          <form onSubmit={handleProcurementSubmit} className="mt-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
+              <div className="lg:col-span-2">
+                <label
+                  htmlFor={`proc-date-${sectionMode}`}
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  Tanggal Terima
+                </label>
+                <input
+                  id={`proc-date-${sectionMode}`}
+                  type="date"
+                  required
+                  value={procDate}
+                  onChange={(e) => updateFormDraft({ procDate: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
+                />
+              </div>
+
+              <div className="lg:col-span-4">
+                <label
+                  htmlFor={`proc-item-${sectionMode}`}
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  Nama Barang (Pilih / Ketik Baru)
+                </label>
+                <SearchableSelect
+                  id={`proc-item-${sectionMode}`}
+                  required
+                  value={procItemId}
+                  onChange={(val) =>
+                    updateFormDraft({ procItemId: val, procNewItemName: '' })
+                  }
+                  onSelectCustom={(newLabel) =>
+                    updateFormDraft({ procItemId: '', procNewItemName: newLabel })
+                  }
+                  customOptionPrefix="Tambah barang baru:"
+                  customSelectedLabel={
+                    !procItemId && procNewItemName
+                      ? `${procNewItemName} (Barang Baru)`
+                      : undefined
+                  }
+                  options={procurementOptions}
+                  placeholder="— Pilih atau ketik barang baru —"
+                  searchPlaceholder="Ketik nama barang atau buat baru..."
+                  emptyMessage="Ketik nama barang untuk menambah baru"
+                />
+              </div>
+
+              <div className="lg:col-span-2">
+                <label
+                  htmlFor={`proc-qty-${sectionMode}`}
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  Jumlah Terima
+                </label>
+                <input
+                  id={`proc-qty-${sectionMode}`}
+                  type="number"
+                  min={1}
+                  required
+                  value={procQty}
+                  onChange={(e) => updateFormDraft({ procQty: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
+                />
+              </div>
+
+              <div className="lg:col-span-2">
+                <label
+                  htmlFor={`proc-supplier-${sectionMode}`}
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  Sumber / Toko
+                </label>
+                <input
+                  id={`proc-supplier-${sectionMode}`}
+                  type="text"
+                  value={procSupplier}
+                  onChange={(e) => updateFormDraft({ procSupplier: e.target.value })}
+                  placeholder="Dana BOS / CV ..."
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
+                />
+              </div>
+
+              <div className="lg:col-span-2">
+                <button
+                  type="submit"
+                  disabled={procSubmitting}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors whitespace-nowrap"
+                >
+                  <Check className="h-4 w-4" />
+                  <span>{procSubmitting ? 'Menyimpan...' : 'Tambah Stok'}</span>
+                </button>
+              </div>
             </div>
 
-            <div className="lg:col-span-4">
-              <label
-                htmlFor={`proc-item-${sectionMode}`}
-                className="block text-xs font-semibold text-slate-700 mb-1"
-              >
-                Nama Barang
-              </label>
-              <select
-                id={`proc-item-${sectionMode}`}
-                required
-                value={procItemId}
-                onChange={(e) => setProcItemId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
-              >
-                <option value="">— Pilih Barang —</option>
-                {allItemsInSection.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} — Sisa: {item.currentStock} {item.unit}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="lg:col-span-2">
-              <label
-                htmlFor={`proc-qty-${sectionMode}`}
-                className="block text-xs font-semibold text-slate-700 mb-1"
-              >
-                Jumlah Terima
-              </label>
-              <input
-                id={`proc-qty-${sectionMode}`}
-                type="number"
-                min={1}
-                required
-                value={procQty}
-                onChange={(e) => setProcQty(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
-              />
-            </div>
-
-            <div className="lg:col-span-2">
-              <label
-                htmlFor={`proc-supplier-${sectionMode}`}
-                className="block text-xs font-semibold text-slate-700 mb-1"
-              >
-                Sumber / Toko
-              </label>
-              <input
-                id={`proc-supplier-${sectionMode}`}
-                type="text"
-                value={procSupplier}
-                onChange={(e) => setProcSupplier(e.target.value)}
-                placeholder="Dana BOS / CV ..."
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
-              />
-            </div>
-
-            <div className="lg:col-span-2">
-              <button
-                type="submit"
-                disabled={procSubmitting}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors whitespace-nowrap"
-              >
-                <Check className="h-4 w-4" />
-                <span>{procSubmitting ? 'Menyimpan...' : 'Tambah Stok'}</span>
-              </button>
-            </div>
+            {!procItemId && procNewItemName && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[#BAE6FD] bg-[#E0F2FE]/45 p-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Satuan Barang Baru
+                  </label>
+                  <SearchableSelect
+                    value={procNewUnit}
+                    onChange={(val) => updateFormDraft({ procNewUnit: val })}
+                    options={UNIT_OPTIONS}
+                    ariaLabel="Satuan barang baru"
+                    searchPlaceholder="Cari satuan..."
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Lokasi Penyimpanan
+                  </label>
+                  <input
+                    type="text"
+                    value={procNewLocation}
+                    onChange={(e) =>
+                      updateFormDraft({ procNewLocation: e.target.value })
+                    }
+                    placeholder={defaultLocation}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
           </form>
         ) : (
           <form onSubmit={handlePickupSubmit} className="mt-4 space-y-3">
@@ -642,7 +778,7 @@ export function AdminInventoryTab({
                   type="date"
                   required
                   value={pickupDate}
-                  onChange={(e) => setPickupDate(e.target.value)}
+                  onChange={(e) => updateFormDraft({ pickupDate: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
               </div>
@@ -654,27 +790,19 @@ export function AdminInventoryTab({
                 >
                   Nama Barang
                 </label>
-                <select
+                <SearchableSelect
                   id={`pick-item-${sectionMode}`}
                   required
                   value={pickupItemId}
-                  onChange={(e) => {
-                    setPickupItemId(e.target.value);
+                  onChange={(val) => {
+                    updateFormDraft({ pickupItemId: val });
                     setPickupError('');
                   }}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
-                >
-                  <option value="">— Pilih Barang —</option>
-                  {allItemsInSection.map((item) => (
-                    <option
-                      key={item.id}
-                      value={item.id}
-                      disabled={item.currentStock <= 0}
-                    >
-                      {item.name} (Sisa: {item.currentStock} {item.unit})
-                    </option>
-                  ))}
-                </select>
+                  options={pickupOptions}
+                  placeholder="— Pilih Barang —"
+                  searchPlaceholder="Ketik nama barang..."
+                  emptyMessage="Data tidak ditemukan"
+                />
               </div>
 
               <div className="lg:col-span-2">
@@ -689,7 +817,7 @@ export function AdminInventoryTab({
                   type="text"
                   required
                   value={pickupPic}
-                  onChange={(e) => setPickupPic(e.target.value)}
+                  onChange={(e) => updateFormDraft({ pickupPic: e.target.value })}
                   placeholder="Guru / Teknisi / Siswa"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
@@ -707,7 +835,9 @@ export function AdminInventoryTab({
                   type="text"
                   required
                   value={pickupUnitClass}
-                  onChange={(e) => setPickupUnitClass(e.target.value)}
+                  onChange={(e) =>
+                    updateFormDraft({ pickupUnitClass: e.target.value })
+                  }
                   placeholder="XII TKR 1 / Lab Kimia"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
@@ -727,7 +857,7 @@ export function AdminInventoryTab({
                   max={selectedPickupItem ? selectedPickupItem.currentStock : undefined}
                   required
                   value={pickupQty}
-                  onChange={(e) => setPickupQty(e.target.value)}
+                  onChange={(e) => updateFormDraft({ pickupQty: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-mono tabular-nums text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
               </div>
@@ -750,30 +880,15 @@ export function AdminInventoryTab({
       {/* Monitoring Table */}
       <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 w-fit">
-            <button
-              type="button"
-              onClick={() => setStockFilter('Semua')}
-              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                stockFilter === 'Semua'
-                  ? 'bg-white text-[#0F172A] shadow-xs'
-                  : 'text-slate-600'
-              }`}
-            >
-              Semua Stok
-            </button>
-            <button
-              type="button"
-              onClick={() => setStockFilter('Menipis')}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                stockFilter === 'Menipis'
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'text-rose-700 hover:bg-rose-50'
-              }`}
-            >
-              <AlertTriangle className="h-3 w-3" />
-              <span>Stok &lt; 5</span>
-            </button>
+          <div className="w-full md:w-52">
+            <SearchableSelect
+              compact
+              value={stockFilter}
+              onChange={(val) => setStockFilter(val as 'Semua' | 'Menipis')}
+              options={STOCK_FILTER_OPTIONS}
+              ariaLabel="Filter status stok barang"
+              searchPlaceholder="Filter stok..."
+            />
           </div>
 
           <div className="relative w-full md:w-64">
@@ -990,17 +1105,13 @@ export function AdminInventoryTab({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Satuan
                   </label>
-                  <select
+                  <SearchableSelect
                     value={newUnit}
-                    onChange={(e) => setNewUnit(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#1E3A8A] focus:outline-none"
-                  >
-                    {UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setNewUnit}
+                    options={UNIT_OPTIONS}
+                    ariaLabel="Satuan barang baru"
+                    searchPlaceholder="Cari satuan..."
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1097,16 +1208,15 @@ export function AdminInventoryTab({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Kategori
                   </label>
-                  <select
+                  <SearchableSelect
                     value={editSubCat}
-                    onChange={(e) =>
-                      setEditSubCat(e.target.value as PracticeMaterialCategory)
+                    onChange={(val) =>
+                      setEditSubCat(val as PracticeMaterialCategory)
                     }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#1E3A8A] focus:outline-none"
-                  >
-                    <option value="Bahan Kimia">Bahan Kimia</option>
-                    <option value="Bahan Non-Kimia">Bahan Non-Kimia</option>
-                  </select>
+                    options={PRACTICE_SUBCAT_OPTIONS}
+                    ariaLabel="Kategori bahan praktik"
+                    searchPlaceholder="Cari kategori..."
+                  />
                 </div>
               )}
 
@@ -1115,17 +1225,13 @@ export function AdminInventoryTab({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Satuan
                   </label>
-                  <select
+                  <SearchableSelect
                     value={editUnit}
-                    onChange={(e) => setEditUnit(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#1E3A8A] focus:outline-none"
-                  >
-                    {UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setEditUnit}
+                    options={UNIT_OPTIONS}
+                    ariaLabel="Edit satuan barang"
+                    searchPlaceholder="Cari satuan..."
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">

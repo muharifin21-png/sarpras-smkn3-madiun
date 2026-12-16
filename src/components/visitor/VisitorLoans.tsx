@@ -17,6 +17,8 @@ import {
   getTodayISO,
   sanitizeExternalUrl,
 } from '../../utils/formatters';
+import { useSessionDraft } from '../../hooks/useSessionDraft';
+import { SearchableSelect, type SearchableSelectOption } from '../ui/SearchableSelect';
 import { LowStockBadge, StatusBadge } from '../ui/StatusBadge';
 
 interface VisitorLoansProps {
@@ -39,16 +41,50 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
     'Semua' | 'Proses Peminjaman' | 'Sudah Kembali'
   >('Semua');
 
-  // Form states
-  const [selectedAssetId, setSelectedAssetId] = useState('');
-  const [loanDate, setLoanDate] = useState(getTodayISO());
-  const [borrowerName, setBorrowerName] = useState('');
-  const [unitClass, setUnitClass] = useState('');
-  const [quantity, setQuantity] = useState('1');
-  const [phone, setPhone] = useState('');
-  const [proofDriveUrl, setProofDriveUrl] = useState('');
+  // Form states (persisted in sessionStorage to guarantee zero data loss on auto-update reload)
+  const {
+    draft,
+    updateDraft,
+    resetDraft,
+  } = useSessionDraft('si_sarpras_draft_visitor_loan', {
+    selectedAssetId: '',
+    loanDate: getTodayISO(),
+    borrowerName: '',
+    unitClass: '',
+    quantity: '1',
+    phone: '',
+    proofDriveUrl: '',
+  });
+  const {
+    selectedAssetId,
+    loanDate,
+    borrowerName,
+    unitClass,
+    quantity,
+    phone,
+    proofDriveUrl,
+  } = draft;
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+
+  const assetOptions: SearchableSelectOption[] = useMemo(
+    () =>
+      db.sarprasAssets.map((a) => ({
+        value: a.id,
+        label: a.name,
+        description: `${a.code} · ${a.location}`,
+        badge: a.availableStock <= 0 ? 'Stok Habis' : `Sisa: ${a.availableStock} Unit`,
+        badgeTone:
+          a.availableStock <= 0
+            ? 'danger'
+            : a.availableStock < 5
+              ? 'warning'
+              : 'success',
+        disabled: a.availableStock <= 0,
+        keywords: `${a.code} ${a.location} ${a.condition}`,
+      })),
+    [db.sarprasAssets]
+  );
 
   const filteredAssets = useMemo(() => {
     if (!assetSearch.trim()) return db.sarprasAssets;
@@ -82,8 +118,7 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
   }, [db.loanRecords, statusFilter, loanSearch]);
 
   function handleSelectAsset(asset: SarprasAsset) {
-    setSelectedAssetId(asset.id);
-    setQuantity('1');
+    updateDraft({ selectedAssetId: asset.id, quantity: '1' });
     setFormError('');
     document
       .getElementById('form-peminjaman-sarpras')
@@ -142,11 +177,15 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
         proofPhotoUrl: validDriveUrl,
       });
 
-      setBorrowerName('');
-      setUnitClass('');
-      setQuantity('1');
-      setPhone('');
-      setProofDriveUrl('');
+      resetDraft({
+        selectedAssetId: '',
+        loanDate: getTodayISO(),
+        borrowerName: '',
+        unitClass: '',
+        quantity: '1',
+        phone: '',
+        proofDriveUrl: '',
+      });
     } catch (err) {
       setFormError(
         err instanceof Error
@@ -295,7 +334,7 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
                   type="date"
                   required
                   value={loanDate}
-                  onChange={(e) => setLoanDate(e.target.value)}
+                  onChange={(e) => updateDraft({ loanDate: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
               </div>
@@ -312,7 +351,7 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
                   type="text"
                   required
                   value={unitClass}
-                  onChange={(e) => setUnitClass(e.target.value)}
+                  onChange={(e) => updateDraft({ unitClass: e.target.value })}
                   placeholder="Contoh: XII TKJ 1 / OSIS"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
@@ -332,7 +371,7 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
                   type="text"
                   required
                   value={borrowerName}
-                  onChange={(e) => setBorrowerName(e.target.value)}
+                  onChange={(e) => updateDraft({ borrowerName: e.target.value })}
                   placeholder="Nama lengkap peminjam"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
@@ -350,7 +389,7 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
                   type="tel"
                   required
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => updateDraft({ phone: e.target.value })}
                   placeholder="08xxxxxxxxxx"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
@@ -365,27 +404,19 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
                 >
                   Nama Barang
                 </label>
-                <select
+                <SearchableSelect
                   id="loan-asset"
                   required
                   value={selectedAssetId}
-                  onChange={(e) => {
-                    setSelectedAssetId(e.target.value);
+                  onChange={(val) => {
+                    updateDraft({ selectedAssetId: val });
                     setFormError('');
                   }}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
-                >
-                  <option value="">— Pilih Barang Sarpras —</option>
-                  {db.sarprasAssets.map((a) => (
-                    <option
-                      key={a.id}
-                      value={a.id}
-                      disabled={a.availableStock <= 0}
-                    >
-                      {a.name} (Sisa: {a.availableStock})
-                    </option>
-                  ))}
-                </select>
+                  options={assetOptions}
+                  placeholder="— Pilih Barang Sarpras —"
+                  searchPlaceholder="Ketik nama atau kode barang sarpras..."
+                  emptyMessage="Data tidak ditemukan"
+                />
               </div>
 
               <div>
@@ -402,7 +433,7 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
                   max={selectedAsset ? selectedAsset.availableStock : undefined}
                   required
                   value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
+                  onChange={(e) => updateDraft({ quantity: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
               </div>
@@ -450,7 +481,7 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
                     type="url"
                     value={proofDriveUrl}
                     onChange={(e) => {
-                      setProofDriveUrl(e.target.value);
+                      updateDraft({ proofDriveUrl: e.target.value });
                       if (formError) setFormError('');
                     }}
                     placeholder="https://drive.google.com/file/d/... (boleh dikosongkan)"

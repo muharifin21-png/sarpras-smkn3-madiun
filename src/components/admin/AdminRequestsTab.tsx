@@ -16,6 +16,7 @@ import { exportToExcel, exportToPDF } from '../../utils/exportUtils';
 import { formatDateID } from '../../utils/formatters';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ExportButtons } from '../ui/ExportButtons';
+import { SearchableSelect, type SearchableSelectOption } from '../ui/SearchableSelect';
 import { StatusBadge } from '../ui/StatusBadge';
 
 interface AdminRequestsTabProps {
@@ -44,6 +45,16 @@ const ITEM_TYPES: RequestItemType[] = [
   'Bahan Kimia',
   'Bahan Non-Kimia',
 ];
+
+const REQUEST_TYPE_FILTER_OPTIONS: SearchableSelectOption[] = [
+  { value: 'Semua', label: 'Semua Kategori Barang' },
+  ...ITEM_TYPES.map((t) => ({ value: t, label: t })),
+];
+
+const REQUEST_TYPE_OPTIONS: SearchableSelectOption[] = ITEM_TYPES.map((t) => ({
+  value: t,
+  label: t,
+}));
 
 export function AdminRequestsTab({
   db,
@@ -219,23 +230,15 @@ export function AdminRequestsTab({
       {/* Main Table Card */}
       <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 overflow-x-auto">
-              {(['Semua', ...ITEM_TYPES] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTypeFilter(t)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    typeFilter === t
-                      ? 'bg-white text-[#0F172A] shadow-xs'
-                      : 'text-slate-600 hover:text-[#0F172A]'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
+          <div className="w-full lg:w-64">
+            <SearchableSelect
+              compact
+              value={typeFilter}
+              onChange={(val) => setTypeFilter(val as 'Semua' | RequestItemType)}
+              options={REQUEST_TYPE_FILTER_OPTIONS}
+              ariaLabel="Filter kategori barang permintaan"
+              searchPlaceholder="Cari kategori barang..."
+            />
           </div>
 
           <div className="relative w-full lg:w-72">
@@ -364,19 +367,13 @@ export function AdminRequestsTab({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Kategori
                   </label>
-                  <select
+                  <SearchableSelect
                     value={editItemType}
-                    onChange={(e) =>
-                      setEditItemType(e.target.value as RequestItemType)
-                    }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs focus:border-[#1E3A8A] focus:outline-none"
-                  >
-                    {ITEM_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEditItemType(val as RequestItemType)}
+                    options={REQUEST_TYPE_OPTIONS}
+                    ariaLabel="Edit kategori barang permintaan"
+                    searchPlaceholder="Cari kategori..."
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">

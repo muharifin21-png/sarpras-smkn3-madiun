@@ -14,6 +14,11 @@ import type {
   SarprasDatabase,
 } from '../../types/sarpras';
 import { getTodayISO } from '../../utils/formatters';
+import { useSessionDraft } from '../../hooks/useSessionDraft';
+import {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from '../ui/SearchableSelect';
 
 interface VisitorRequestsProps {
   db: SarprasDatabase;
@@ -40,6 +45,11 @@ const FILTER_TABS: Array<'Semua' | RequestItemType> = [
   ...REQUEST_CATEGORIES,
 ];
 
+const CATEGORY_OPTIONS: SearchableSelectOption[] = [
+  { value: 'Semua', label: 'Semua Kategori Inventaris' },
+  ...REQUEST_CATEGORIES.map((cat) => ({ value: cat, label: cat })),
+];
+
 function mapInventoryCategory(item: InventoryItem): RequestItemType {
   if (item.category === 'listrik') return 'Listrik';
   if (item.category === 'air') return 'Air';
@@ -51,15 +61,34 @@ export function VisitorRequests({
   onCreateRequest,
   onBackHome,
 }: VisitorRequestsProps) {
-  const [requestDate, setRequestDate] = useState(getTodayISO());
-  const [requesterName, setRequesterName] = useState('');
-  const [unitClass, setUnitClass] = useState('');
-  const [formCategory, setFormCategory] = useState<'Semua' | RequestItemType>(
-    'Semua'
-  );
-  const [selectedItemId, setSelectedItemId] = useState('');
-  const [quantity, setQuantity] = useState('1');
-  const [purpose, setPurpose] = useState('');
+  const { draft, updateDraft, resetDraft } = useSessionDraft<{
+    requestDate: string;
+    requesterName: string;
+    unitClass: string;
+    formCategory: 'Semua' | RequestItemType;
+    selectedItemId: string;
+    quantity: string;
+    purpose: string;
+  }>('si_sarpras_draft_visitor_request', {
+    requestDate: getTodayISO(),
+    requesterName: '',
+    unitClass: '',
+    formCategory: 'Semua',
+    selectedItemId: '',
+    quantity: '1',
+    purpose: '',
+  });
+
+  const {
+    requestDate,
+    requesterName,
+    unitClass,
+    formCategory,
+    selectedItemId,
+    quantity,
+    purpose,
+  } = draft;
+
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -89,6 +118,28 @@ export function VisitorRequests({
     if (formCategory === 'Semua') return catalogItems;
     return catalogItems.filter((entry) => entry.itemType === formCategory);
   }, [catalogItems, formCategory]);
+
+  const itemSelectOptions: SearchableSelectOption[] = useMemo(
+    () =>
+      dropdownItems.map(({ item, itemType }) => ({
+        value: item.id,
+        label: item.name,
+        description: `${itemType} · ${item.location}`,
+        badge:
+          item.currentStock <= 0
+            ? 'Stok Habis'
+            : `Sisa: ${item.currentStock} ${item.unit}`,
+        badgeTone:
+          item.currentStock <= 0
+            ? 'danger'
+            : item.currentStock < 5
+              ? 'warning'
+              : 'success',
+        disabled: item.currentStock <= 0,
+        keywords: `${itemType} ${item.location} ${item.unit}`,
+      })),
+    [dropdownItems]
+  );
 
   const selectedEntry = useMemo(
     () => catalogItems.find((entry) => entry.item.id === selectedItemId),
@@ -185,9 +236,15 @@ export function VisitorRequests({
       });
 
       setSubmittedInfo(snapshotInfo);
-      setSelectedItemId('');
-      setQuantity('1');
-      setPurpose('');
+      resetDraft({
+        requestDate: getTodayISO(),
+        requesterName: '',
+        unitClass: '',
+        formCategory: 'Semua',
+        selectedItemId: '',
+        quantity: '1',
+        purpose: '',
+      });
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : 'Gagal mengirim permintaan barang.'
@@ -200,11 +257,15 @@ export function VisitorRequests({
   function handleResetForNewRequest() {
     setSubmittedInfo(null);
     setFormError('');
-    setRequestDate(getTodayISO());
-    setFormCategory('Semua');
-    setSelectedItemId('');
-    setQuantity('1');
-    setPurpose('');
+    resetDraft({
+      requestDate: getTodayISO(),
+      requesterName: '',
+      unitClass: '',
+      formCategory: 'Semua',
+      selectedItemId: '',
+      quantity: '1',
+      purpose: '',
+    });
   }
 
   return (
@@ -330,7 +391,7 @@ export function VisitorRequests({
                       type="date"
                       required
                       value={requestDate}
-                      onChange={(e) => setRequestDate(e.target.value)}
+                      onChange={(e) => updateDraft({ requestDate: e.target.value })}
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                     />
                   </div>
@@ -347,7 +408,7 @@ export function VisitorRequests({
                       type="text"
                       required
                       value={unitClass}
-                      onChange={(e) => setUnitClass(e.target.value)}
+                      onChange={(e) => updateDraft({ unitClass: e.target.value })}
                       placeholder="Contoh: Lab Kimia / XII TKR 2"
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                     />
@@ -366,7 +427,7 @@ export function VisitorRequests({
                     type="text"
                     required
                     value={requesterName}
-                    onChange={(e) => setRequesterName(e.target.value)}
+                    onChange={(e) => updateDraft({ requesterName: e.target.value })}
                     placeholder="Nama lengkap guru / staf / penanggung jawab"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                   />
@@ -379,30 +440,26 @@ export function VisitorRequests({
                   >
                     Kategori Inventaris
                   </label>
-                  <select
+                  <SearchableSelect
                     id="req-category"
                     value={formCategory}
-                    onChange={(e) => {
-                      const nextCat = e.target.value as 'Semua' | RequestItemType;
-                      setFormCategory(nextCat);
-                      if (
+                    onChange={(val) => {
+                      const nextCat = val as 'Semua' | RequestItemType;
+                      const shouldClearItem =
                         nextCat !== 'Semua' &&
                         selectedEntry &&
-                        selectedEntry.itemType !== nextCat
-                      ) {
-                        setSelectedItemId('');
-                      }
+                        selectedEntry.itemType !== nextCat;
+                      updateDraft({
+                        formCategory: nextCat,
+                        ...(shouldClearItem ? { selectedItemId: '' } : {}),
+                      });
                       setFormError('');
                     }}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
-                  >
-                    <option value="Semua">Semua Kategori Inventaris</option>
-                    {REQUEST_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
+                    options={CATEGORY_OPTIONS}
+                    placeholder="Semua Kategori Inventaris"
+                    searchPlaceholder="Cari kategori inventaris..."
+                    emptyMessage="Data tidak ditemukan"
+                  />
                 </div>
 
                 <div>
@@ -412,30 +469,19 @@ export function VisitorRequests({
                   >
                     Pilih Barang dari Stok Inventaris
                   </label>
-                  <select
+                  <SearchableSelect
                     id="req-stock-select"
                     required
                     value={selectedItemId}
-                    onChange={(e) => {
-                      setSelectedItemId(e.target.value);
+                    onChange={(val) => {
+                      updateDraft({ selectedItemId: val });
                       setFormError('');
                     }}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
-                  >
-                    <option value="">-- Pilih Barang Tersedia --</option>
-                    {dropdownItems.map(({ item, itemType }) => (
-                      <option
-                        key={item.id}
-                        value={item.id}
-                        disabled={item.currentStock <= 0}
-                      >
-                        {item.name} ({itemType}) —{' '}
-                        {item.currentStock <= 0
-                          ? 'Stok Habis'
-                          : `Sisa: ${item.currentStock} ${item.unit}`}
-                      </option>
-                    ))}
-                  </select>
+                    options={itemSelectOptions}
+                    placeholder="-- Pilih Barang Tersedia --"
+                    searchPlaceholder="Ketik nama barang atau kategori..."
+                    emptyMessage="Data tidak ditemukan"
+                  />
 
                   {selectedItem && selectedEntry && (
                     <div
@@ -472,7 +518,7 @@ export function VisitorRequests({
                       max={selectedItem?.currentStock || undefined}
                       required
                       value={quantity}
-                      onChange={(e) => setQuantity(e.target.value)}
+                      onChange={(e) => updateDraft({ quantity: e.target.value })}
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                     />
                   </div>
@@ -526,7 +572,7 @@ export function VisitorRequests({
                     rows={3}
                     required
                     value={purpose}
-                    onChange={(e) => setPurpose(e.target.value)}
+                    onChange={(e) => updateDraft({ purpose: e.target.value })}
                     placeholder="Jelaskan peruntukan dan alasan kebutuhan barang..."
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                   />
@@ -613,8 +659,10 @@ export function VisitorRequests({
                       type="button"
                       disabled={outOfStock || Boolean(submittedInfo)}
                       onClick={() => {
-                        setFormCategory(itemType);
-                        setSelectedItemId(item.id);
+                        updateDraft({
+                          formCategory: itemType,
+                          selectedItemId: item.id,
+                        });
                         setFormError('');
                       }}
                       className={`text-left rounded-xl border p-4 transition-all ${

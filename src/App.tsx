@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   auth,
+  flushFirestoreWrites,
   googleProvider,
   isEmailAllowedAdmin,
   isFirebaseConfigured,
@@ -39,6 +40,12 @@ import type {
 } from './types/sarpras';
 import type { ParsedExcelStockRow } from './utils/excelImportExport';
 import { EMPTY_DATABASE, sarprasService } from './services/sarprasService';
+import { useAutoUpdate } from './hooks/useAutoUpdate';
+import {
+  readSessionJson,
+  removeSessionKey,
+  writeSessionJson,
+} from './hooks/useSessionDraft';
 import { ToastContainer, type ToastMessage } from './components/ui/Toast';
 import { LoginModal } from './components/ui/LoginModal';
 import { ActivityStatusBadge } from './components/ui/ActivityStatusBadge';
@@ -119,11 +126,60 @@ const VISITOR_TITLES: Record<Exclude<PortalSection, 'home'>, string> = {
   permintaan: 'Permintaan Barang',
 };
 
+const NAV_SESSION_KEY = 'si_sarpras_nav_state';
+
+interface PersistedNavState {
+  mode: 'visitor' | 'admin';
+  portalSection: PortalSection;
+  adminSection: AdminSection;
+}
+
+const VALID_PORTAL_SECTIONS: PortalSection[] = [
+  'home',
+  'peminjaman',
+  'kerusakan',
+  'permintaan',
+];
+
+const VALID_ADMIN_SECTIONS: AdminSection[] = [
+  'dashboard',
+  'listrik',
+  'air',
+  'bahan_kimia',
+  'bahan_non_kimia',
+  'peminjaman',
+  'kerusakan',
+  'permintaan',
+];
+
+function readInitialNavState(): PersistedNavState {
+  const saved = readSessionJson<PersistedNavState>(NAV_SESSION_KEY, {
+    mode: 'visitor',
+    portalSection: 'home',
+    adminSection: 'dashboard',
+  });
+
+  return {
+    mode: saved.mode === 'admin' ? 'admin' : 'visitor',
+    portalSection: VALID_PORTAL_SECTIONS.includes(saved.portalSection)
+      ? saved.portalSection
+      : 'home',
+    adminSection: VALID_ADMIN_SECTIONS.includes(saved.adminSection)
+      ? saved.adminSection
+      : 'dashboard',
+  };
+}
+
 export default function App() {
+  const initialNav = useMemo(() => readInitialNavState(), []);
   const [db, setDb] = useState<SarprasDatabase>(EMPTY_DATABASE);
-  const [mode, setMode] = useState<'visitor' | 'admin'>('visitor');
-  const [portalSection, setPortalSection] = useState<PortalSection>('home');
-  const [adminSection, setAdminSection] = useState<AdminSection>('dashboard');
+  const [mode, setMode] = useState<'visitor' | 'admin'>(initialNav.mode);
+  const [portalSection, setPortalSection] = useState<PortalSection>(
+    initialNav.portalSection
+  );
+  const [adminSection, setAdminSection] = useState<AdminSection>(
+    initialNav.adminSection
+  );
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [authReady, setAuthReady] = useState(!isFirebaseConfigured);
@@ -162,6 +218,25 @@ export default function App() {
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  useEffect(() => {
+    writeSessionJson<PersistedNavState>(NAV_SESSION_KEY, {
+      mode,
+      portalSection,
+      adminSection,
+    });
+  }, [mode, portalSection, adminSection]);
+
+  useAutoUpdate({
+    flushWrites: flushFirestoreWrites,
+    onBeforeReloadToast: () => {
+      pushToast(
+        'info',
+        'Pembaruan Aplikasi Tersedia',
+        'Pembaruan aplikasi tersedia, memuat tampilan terbaru...'
+      );
+    },
+  });
 
   const pingAccessStatus = useCallback(
     (actor: 'Pengunjung' | 'Admin', action: string, force = false) => {
@@ -387,6 +462,7 @@ export default function App() {
         // Ignore signOut error
       }
     }
+    removeSessionKey(NAV_SESSION_KEY);
     setAdminUser(null);
     setMode('visitor');
     setPortalSection('home');

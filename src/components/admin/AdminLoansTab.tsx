@@ -21,7 +21,19 @@ import {
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ExcelTemplateControls } from '../ui/ExcelTemplateControls';
 import { ExportButtons } from '../ui/ExportButtons';
+import { SearchableSelect, type SearchableSelectOption } from '../ui/SearchableSelect';
 import { LowStockBadge, StatusBadge } from '../ui/StatusBadge';
+
+const LOAN_STATUS_FILTER_OPTIONS: SearchableSelectOption[] = [
+  { value: 'Semua', label: 'Semua Status Peminjaman' },
+  { value: 'Proses Peminjaman', label: 'Proses Peminjaman' },
+  { value: 'Sudah Kembali', label: 'Sudah Kembali' },
+];
+
+const ASSET_CONDITION_OPTIONS: SearchableSelectOption[] = [
+  { value: 'Baik', label: 'Baik' },
+  { value: 'Perlu Perawatan', label: 'Perlu Perawatan' },
+];
 
 interface AdminLoansTabProps {
   db: SarprasDatabase;
@@ -360,21 +372,19 @@ export function AdminLoansTab({
       {activeSubTab === 'loans' ? (
         <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 w-fit">
-              {(['Semua', 'Proses Peminjaman', 'Sudah Kembali'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    statusFilter === st
-                      ? 'bg-white text-[#0F172A] shadow-xs'
-                      : 'text-slate-600'
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
+            <div className="w-full md:w-60">
+              <SearchableSelect
+                compact
+                value={statusFilter}
+                onChange={(val) =>
+                  setStatusFilter(
+                    val as 'Semua' | 'Proses Peminjaman' | 'Sudah Kembali'
+                  )
+                }
+                options={LOAN_STATUS_FILTER_OPTIONS}
+                ariaLabel="Filter status peminjaman"
+                searchPlaceholder="Cari status peminjaman..."
+              />
             </div>
 
             <div className="relative w-full md:w-64">
@@ -678,16 +688,15 @@ export function AdminLoansTab({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Kondisi
                   </label>
-                  <select
+                  <SearchableSelect
                     value={assetCondition}
-                    onChange={(e) =>
-                      setAssetCondition(e.target.value as 'Baik' | 'Perlu Perawatan')
+                    onChange={(val) =>
+                      setAssetCondition(val as 'Baik' | 'Perlu Perawatan')
                     }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#1E3A8A] focus:outline-none"
-                  >
-                    <option value="Baik">Baik</option>
-                    <option value="Perlu Perawatan">Perlu Perawatan</option>
-                  </select>
+                    options={ASSET_CONDITION_OPTIONS}
+                    ariaLabel="Kondisi aset baru"
+                    searchPlaceholder="Cari kondisi..."
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -794,16 +803,15 @@ export function AdminLoansTab({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Kondisi
                   </label>
-                  <select
+                  <SearchableSelect
                     value={editCond}
-                    onChange={(e) =>
-                      setEditCond(e.target.value as 'Baik' | 'Perlu Perawatan')
+                    onChange={(val) =>
+                      setEditCond(val as 'Baik' | 'Perlu Perawatan')
                     }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#1E3A8A] focus:outline-none"
-                  >
-                    <option value="Baik">Baik</option>
-                    <option value="Perlu Perawatan">Perlu Perawatan</option>
-                  </select>
+                    options={ASSET_CONDITION_OPTIONS}
+                    ariaLabel="Edit kondisi aset"
+                    searchPlaceholder="Cari kondisi..."
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">

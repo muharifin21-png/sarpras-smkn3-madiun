@@ -1,5 +1,12 @@
 import { useId, useMemo, useState } from 'react';
 import type { SarprasDatabase } from '../../types/sarpras';
+import { SearchableSelect, type SearchableSelectOption } from '../ui/SearchableSelect';
+
+const PERIOD_OPTIONS: SearchableSelectOption[] = [
+  { value: 'bulan', label: 'Bulan Ini' },
+  { value: 'minggu', label: 'Minggu Ini' },
+  { value: 'semua', label: 'Semester Ini' },
+];
 
 interface SparklineProps {
   values: number[];
@@ -179,18 +186,16 @@ export function SplineActivityChart({
             Total aktivitas pengambilan stok &amp; peminjaman sarpras
           </p>
         </div>
-        <select
-          value={period}
-          onChange={(e) =>
-            setPeriod(e.target.value as 'bulan' | 'minggu' | 'semua')
-          }
-          aria-label="Filter periode grafik"
-          className="rounded-xl border border-slate-200 bg-[#F6F8FC] px-3 py-1.5 text-xs font-semibold text-[#0F172A] focus:border-[#3B66F5] focus:outline-none"
-        >
-          <option value="bulan">Bulan Ini</option>
-          <option value="minggu">Minggu Ini</option>
-          <option value="semua">Semester Ini</option>
-        </select>
+        <div className="w-36 shrink-0">
+          <SearchableSelect
+            compact
+            value={period}
+            onChange={(val) => setPeriod(val as 'bulan' | 'minggu' | 'semua')}
+            options={PERIOD_OPTIONS}
+            ariaLabel="Filter periode grafik"
+            searchPlaceholder="Cari periode..."
+          />
+        </div>
       </div>
 
       <div className="relative w-full">

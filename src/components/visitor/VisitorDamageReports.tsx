@@ -16,6 +16,7 @@ import {
   getTodayISO,
   sanitizeExternalUrl,
 } from '../../utils/formatters';
+import { useSessionDraft } from '../../hooks/useSessionDraft';
 import { StatusBadge } from '../ui/StatusBadge';
 
 interface VisitorDamageReportsProps {
@@ -33,11 +34,18 @@ export function VisitorDamageReports({
   db,
   onCreateReport,
 }: VisitorDamageReportsProps) {
-  const [reportDate, setReportDate] = useState(getTodayISO());
-  const [reporterName, setReporterName] = useState('');
-  const [location, setLocation] = useState('');
-  const [description, setDescription] = useState('');
-  const [drivePhotoLink, setDrivePhotoLink] = useState('');
+  const { draft, updateDraft, resetDraft } = useSessionDraft(
+    'si_sarpras_draft_visitor_damage',
+    {
+      reportDate: getTodayISO(),
+      reporterName: '',
+      location: '',
+      description: '',
+      drivePhotoLink: '',
+    }
+  );
+  const { reportDate, reporterName, location, description, drivePhotoLink } =
+    draft;
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -91,10 +99,13 @@ export function VisitorDamageReports({
         drivePhotoLink: cleanLink,
       });
 
-      setReporterName('');
-      setLocation('');
-      setDescription('');
-      setDrivePhotoLink('');
+      resetDraft({
+        reportDate: getTodayISO(),
+        reporterName: '',
+        location: '',
+        description: '',
+        drivePhotoLink: '',
+      });
     } catch (err) {
       setFormError(
         err instanceof Error
@@ -201,7 +212,7 @@ export function VisitorDamageReports({
                   type="date"
                   required
                   value={reportDate}
-                  onChange={(e) => setReportDate(e.target.value)}
+                  onChange={(e) => updateDraft({ reportDate: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
               </div>
@@ -218,7 +229,7 @@ export function VisitorDamageReports({
                   type="text"
                   required
                   value={reporterName}
-                  onChange={(e) => setReporterName(e.target.value)}
+                  onChange={(e) => updateDraft({ reporterName: e.target.value })}
                   placeholder="Nama guru, siswa, atau staf"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
@@ -237,7 +248,7 @@ export function VisitorDamageReports({
                 type="text"
                 required
                 value={location}
-                onChange={(e) => setLocation(e.target.value)}
+                onChange={(e) => updateDraft({ location: e.target.value })}
                 placeholder="Contoh: Bengkel TKR, Lab Kimia, Ruang Kelas X TKJ 1"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
               />
@@ -255,7 +266,7 @@ export function VisitorDamageReports({
                 rows={3}
                 required
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => updateDraft({ description: e.target.value })}
                 placeholder="Jelaskan bagian yang rusak, gejala kerusakan, atau tingkat urgensi..."
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
               />
@@ -276,7 +287,7 @@ export function VisitorDamageReports({
                   type="url"
                   value={drivePhotoLink}
                   onChange={(e) => {
-                    setDrivePhotoLink(e.target.value);
+                    updateDraft({ drivePhotoLink: e.target.value });
                     if (formError) setFormError('');
                   }}
                   placeholder="https://drive.google.com/file/d/... (boleh dikosongkan)"
