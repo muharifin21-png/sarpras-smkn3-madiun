@@ -1,0 +1,6 @@
+{
+  "name": "SI-SARPRAS SMKN 3 MADIUN",
+  "description": "Sistem Informasi Inventaris, Peminjaman & Pemeliharaan Sarana Prasarana SMKN 3 Madiun",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
