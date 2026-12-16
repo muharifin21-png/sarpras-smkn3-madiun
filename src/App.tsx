@@ -35,6 +35,7 @@ import type {
   PortalSection,
   PracticeMaterialCategory,
   RequestItemType,
+  RequestStockItem,
   SarprasAsset,
   SarprasDatabase,
 } from './types/sarpras';
@@ -435,13 +436,11 @@ export default function App() {
   }
 
   async function handleCreateItemRequest(input: {
+    stockId: string;
     requestDate: string;
     requesterName: string;
     unitClass: string;
-    itemType: RequestItemType;
-    itemName: string;
     quantity: number;
-    unit: string;
     purpose: string;
   }) {
     try {
@@ -520,11 +519,15 @@ export default function App() {
     rows: ParsedExcelStockRow[]
   ) {
     try {
-      const result = await sarprasService.bulkImportInventory(target, rows);
+      const result = await sarprasService.bulkImportInventory(
+        target,
+        rows,
+        db.inventoryItems
+      );
       pushToast(
         'success',
         'Import Excel Berhasil',
-        `${result.createdCount} item baru dibuat, ${result.updatedCount} item diperbarui stoknya.`
+        `Berhasil mengimpor ${rows.length} data barang dari Excel (${result.createdCount} baru, ${result.updatedCount} stok diperbarui).`
       );
     } catch (err) {
       pushToast(
@@ -537,11 +540,14 @@ export default function App() {
 
   async function handleBulkImportAssets(rows: ParsedExcelStockRow[]) {
     try {
-      const result = await sarprasService.bulkImportAssets(rows);
+      const result = await sarprasService.bulkImportAssets(
+        rows,
+        db.sarprasAssets
+      );
       pushToast(
         'success',
         'Import Aset Sarpras Berhasil',
-        `${result.createdCount} aset baru ditambahkan, ${result.updatedCount} aset diperbarui stoknya.`
+        `Berhasil mengimpor ${rows.length} data aset dari Excel (${result.createdCount} baru, ${result.updatedCount} stok diperbarui).`
       );
     } catch (err) {
       pushToast(
@@ -815,6 +821,112 @@ export default function App() {
       pushToast(
         'error',
         'Gagal Menghapus Permintaan',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      );
+    }
+  }
+
+  async function handleAddRequestStock(input: {
+    name: string;
+    itemType: RequestItemType;
+    unit: string;
+    initialStock: number;
+    receivedDate: string;
+    notes: string;
+  }) {
+    try {
+      await sarprasService.addRequestStock(input);
+      pushToast(
+        'success',
+        'Stok Permintaan Ditambahkan',
+        `${input.name} berhasil ditambahkan ke Master Stok Permintaan Barang.`
+      );
+    } catch (err) {
+      pushToast(
+        'error',
+        'Gagal Menambah Stok Permintaan',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      );
+    }
+  }
+
+  async function handleRestockRequestStock(input: {
+    stockId: string;
+    quantity: number;
+    receivedDate: string;
+    notes?: string;
+  }) {
+    try {
+      await sarprasService.restockRequestStock(input);
+      pushToast(
+        'success',
+        'Stok Berhasil Ditambahkan',
+        `+${input.quantity} unit berhasil ditambahkan ke stok.`
+      );
+    } catch (err) {
+      pushToast(
+        'error',
+        'Gagal Menambah Stok',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      );
+    }
+  }
+
+  async function handleUpdateRequestStock(
+    stockId: string,
+    patch: Partial<
+      Pick<
+        RequestStockItem,
+        | 'name'
+        | 'itemType'
+        | 'unit'
+        | 'totalReceived'
+        | 'currentStock'
+        | 'receivedDate'
+        | 'notes'
+      >
+    >
+  ) {
+    try {
+      await sarprasService.updateRequestStock(stockId, patch);
+      pushToast('success', 'Master Stok Permintaan Diperbarui');
+    } catch (err) {
+      pushToast(
+        'error',
+        'Gagal Memperbarui Stok',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      );
+    }
+  }
+
+  async function handleDeleteRequestStock(stockId: string) {
+    try {
+      await sarprasService.deleteRequestStock(stockId);
+      pushToast('warning', 'Item Master Stok Dihapus');
+    } catch (err) {
+      pushToast(
+        'error',
+        'Gagal Menghapus Stok',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      );
+    }
+  }
+
+  async function handleBulkImportRequestStocks(rows: ParsedExcelStockRow[]) {
+    try {
+      const result = await sarprasService.bulkImportRequestStocks(
+        rows,
+        db.requestStocks
+      );
+      pushToast(
+        'success',
+        'Import Excel Berhasil',
+        `Berhasil mengimpor ${rows.length} data barang dari Excel (${result.createdCount} baru, ${result.updatedCount} stok diperbarui).`
+      );
+    } catch (err) {
+      pushToast(
+        'error',
+        'Gagal Import Excel Stok Permintaan',
         err instanceof Error ? err.message : 'Terjadi kesalahan.'
       );
     }
@@ -1094,6 +1206,7 @@ export default function App() {
             <VisitorRequests
               db={db}
               onCreateRequest={handleCreateItemRequest}
+              onBackHome={() => navigateToVisitorSection('home')}
             />
           )}
         </main>
@@ -1486,6 +1599,12 @@ export default function App() {
               onReleaseRequest={handleReleaseRequest}
               onUpdateRequest={handleUpdateRequest}
               onDeleteRequest={handleDeleteRequest}
+              onAddRequestStock={handleAddRequestStock}
+              onRestockRequestStock={handleRestockRequestStock}
+              onUpdateRequestStock={handleUpdateRequestStock}
+              onDeleteRequestStock={handleDeleteRequestStock}
+              onBulkImportRequestStocks={handleBulkImportRequestStocks}
+              onParseError={(msg) => pushToast('error', 'Format Excel Tidak Valid', msg)}
             />
           )}
         </main>

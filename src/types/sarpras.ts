@@ -108,8 +108,21 @@ export type RequestItemType =
 
 export type RequestStatus = 'Proses' | 'Selesai';
 
+export interface RequestStockItem {
+  id: string;
+  name: string;
+  itemType: RequestItemType;
+  unit: string;
+  totalReceived: number;
+  currentStock: number;
+  receivedDate: string;
+  notes: string;
+  updatedAt: string;
+}
+
 export interface ItemRequest {
   id: string;
+  stockId?: string;
   requestDate: string;
   requesterName: string;
   unitClass: string;
@@ -120,6 +133,7 @@ export interface ItemRequest {
   purpose: string;
   status: RequestStatus;
   completedDate?: string;
+  completedAt?: string;
   createdAt: string;
 }
 
@@ -137,6 +151,7 @@ export interface SarprasDatabase {
   loanRecords: LoanRecord[];
   damageReports: DamageReport[];
   itemRequests: ItemRequest[];
+  requestStocks: RequestStockItem[];
   activityStatus: ActivityStatusDoc | null;
   lastUpdated: string;
 }

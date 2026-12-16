@@ -112,7 +112,22 @@ service cloud.firestore {
       allow update, delete: if isAllowedAdmin();
     }
 
-    // 7. Permintaan Barang
+    // 7. Master Stok Permintaan Barang
+    match /requestStocks/{stockId} {
+      allow read: if true;
+      allow create, delete: if isAllowedAdmin() && isValidId(stockId);
+      allow update: if isAllowedAdmin()
+        || (
+          isValidId(stockId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentStock', 'updatedAt'])
+          && request.resource.data.currentStock is number
+          && request.resource.data.currentStock >= 0
+          && request.resource.data.currentStock < resource.data.currentStock
+          && isNonEmptyString(request.resource.data.updatedAt, 64)
+        );
+    }
+
+    // 8. Permintaan Barang
     match /itemRequests/{requestId} {
       allow read: if true;
       allow create: if isValidId(requestId)
@@ -121,7 +136,7 @@ service cloud.firestore {
           'itemName', 'quantity', 'unit', 'purpose', 'status', 'createdAt'
         ])
         && request.resource.data.keys().hasOnly([
-          'id', 'requestDate', 'requesterName', 'unitClass', 'itemType',
+          'id', 'stockId', 'requestDate', 'requesterName', 'unitClass', 'itemType',
           'itemName', 'quantity', 'unit', 'purpose', 'status', 'createdAt'
         ])
         && request.resource.data.status == 'Proses'
