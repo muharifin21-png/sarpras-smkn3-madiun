@@ -20,6 +20,7 @@ export interface ActivityFeedRow {
   badge:
     | 'Proses Peminjaman'
     | 'Sudah Kembali'
+    | 'Berhasil'
     | 'Proses'
     | 'Selesai'
     | 'Menunggu'
@@ -68,7 +69,7 @@ export function useRecentActivities(db: SarprasDatabase, limit = 8): ActivityFee
         actor: `${r.requesterName} · ${r.unitClass}`,
         date: r.requestDate,
         sortKey: r.createdAt || r.requestDate,
-        badge: r.status,
+        badge: 'Berhasil' as const,
         meta: `${r.quantity} ${r.unit}`,
       })),
     ];

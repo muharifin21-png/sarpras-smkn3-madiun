@@ -18,8 +18,11 @@ service cloud.firestore {
       return val is string && val.size() >= 1 && val.size() <= maxLen;
     }
 
-    function isValidExternalUrl(val) {
-      return isNonEmptyString(val, 1000) && val.matches('^https?://.*');
+    function isValidExternalUrlOrEmpty(val) {
+      return val is string && (
+        val.size() == 0 ||
+        (val.size() <= 1000 && val.matches('^https?://.*'))
+      );
     }
 
     // Health check document
@@ -40,9 +43,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 1. Master Inventaris Barang (100% KHUSUS ADMIN)
+    // 1. Master Inventaris Barang (Dibaca Pengunjung untuk Permintaan Barang, dikelola Admin, stok terpotong transaksi)
     match /inventoryItems/{itemId} {
-      allow read, write: if isAllowedAdmin() && isValidId(itemId);
+      allow read: if true;
+      allow create, delete: if isAllowedAdmin() && isValidId(itemId);
+      allow update: if isAllowedAdmin()
+        || (
+          isValidId(itemId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentStock', 'updatedAt'])
+          && request.resource.data.currentStock is number
+          && request.resource.data.currentStock >= 0
+          && request.resource.data.currentStock < resource.data.currentStock
+          && isNonEmptyString(request.resource.data.updatedAt, 64)
+        );
     }
 
     // 2. Riwayat Pengadaan Barang Masuk (100% KHUSUS ADMIN)
@@ -50,9 +63,28 @@ service cloud.firestore {
       allow read, write: if isAllowedAdmin() && isValidId(procId);
     }
 
-    // 3. Riwayat Pengambilan / Pemakaian Stok (100% KHUSUS ADMIN)
+    // 3. Riwayat Pengambilan / Pemakaian Stok (Dibaca Admin; dibuat Admin atau transaksi Permintaan Barang Pengunjung)
     match /usageRecords/{usageId} {
-      allow read, write: if isAllowedAdmin() && isValidId(usageId);
+      allow read: if isAllowedAdmin();
+      allow create: if (isAllowedAdmin() && isValidId(usageId))
+        || (
+          isValidId(usageId)
+          && request.resource.data.keys().hasAll([
+            'id', 'itemId', 'itemName', 'category', 'unit',
+            'pickupDate', 'picName', 'unitClass', 'quantity', 'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'id', 'itemId', 'itemName', 'category', 'subCategory', 'unit',
+            'pickupDate', 'picName', 'unitClass', 'quantity', 'notes', 'createdAt'
+          ])
+          && request.resource.data.quantity is number
+          && request.resource.data.quantity > 0
+          && request.resource.data.category in ['listrik', 'air', 'bahan_praktik']
+          && isNonEmptyString(request.resource.data.itemName, 200)
+          && isNonEmptyString(request.resource.data.picName, 120)
+          && isNonEmptyString(request.resource.data.unitClass, 120)
+        );
+      allow update, delete: if isAllowedAdmin();
     }
 
     // 4. Master Aset Peminjaman Sarpras
@@ -70,7 +102,7 @@ service cloud.firestore {
         );
     }
 
-    // 5. Catatan Peminjaman Sarpras (Wajib Link Google Drive)
+    // 5. Catatan Peminjaman Sarpras (Link Google Drive Opsional)
     match /loanRecords/{loanId} {
       allow read: if true;
       allow create: if isValidId(loanId)
@@ -88,11 +120,11 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.borrowerName, 120)
         && isNonEmptyString(request.resource.data.unitClass, 120)
         && isNonEmptyString(request.resource.data.phone, 32)
-        && isValidExternalUrl(request.resource.data.proofPhotoUrl);
+        && isValidExternalUrlOrEmpty(request.resource.data.proofPhotoUrl);
       allow update, delete: if isAllowedAdmin();
     }
 
-    // 6. Laporan Kerusakan (Wajib Link Google Drive, tanpa Base64)
+    // 6. Laporan Kerusakan (Link Google Drive Opsional)
     match /damageReports/{reportId} {
       allow read: if true;
       allow create: if isValidId(reportId)
@@ -108,26 +140,11 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.reporterName, 120)
         && isNonEmptyString(request.resource.data.location, 200)
         && isNonEmptyString(request.resource.data.description, 1500)
-        && isValidExternalUrl(request.resource.data.drivePhotoLink);
+        && isValidExternalUrlOrEmpty(request.resource.data.drivePhotoLink);
       allow update, delete: if isAllowedAdmin();
     }
 
-    // 7. Master Stok Permintaan Barang
-    match /requestStocks/{stockId} {
-      allow read: if true;
-      allow create, delete: if isAllowedAdmin() && isValidId(stockId);
-      allow update: if isAllowedAdmin()
-        || (
-          isValidId(stockId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentStock', 'updatedAt'])
-          && request.resource.data.currentStock is number
-          && request.resource.data.currentStock >= 0
-          && request.resource.data.currentStock < resource.data.currentStock
-          && isNonEmptyString(request.resource.data.updatedAt, 64)
-        );
-    }
-
-    // 8. Permintaan Barang
+    // 7. Permintaan Barang (Langsung berstatus "Berhasil" dan memotong inventoryItems)
     match /itemRequests/{requestId} {
       allow read: if true;
       allow create: if isValidId(requestId)
@@ -136,10 +153,10 @@ service cloud.firestore {
           'itemName', 'quantity', 'unit', 'purpose', 'status', 'createdAt'
         ])
         && request.resource.data.keys().hasOnly([
-          'id', 'stockId', 'requestDate', 'requesterName', 'unitClass', 'itemType',
-          'itemName', 'quantity', 'unit', 'purpose', 'status', 'createdAt'
+          'id', 'itemId', 'requestDate', 'requesterName', 'unitClass', 'itemType',
+          'itemName', 'quantity', 'unit', 'purpose', 'status', 'completedDate', 'completedAt', 'createdAt'
         ])
-        && request.resource.data.status == 'Proses'
+        && request.resource.data.status in ['Berhasil', 'Proses']
         && request.resource.data.quantity is number
         && request.resource.data.quantity > 0
         && request.resource.data.itemType in ['Listrik', 'Air', 'Bahan Kimia', 'Bahan Non-Kimia', 'Sarpras Lainnya']

@@ -463,10 +463,10 @@ export function AdminLoansTab({
                               className="inline-flex items-center gap-1.5 rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] px-2.5 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#BAE6FD] whitespace-nowrap transition-colors"
                             >
                               <ExternalLink className="h-3.5 w-3.5" />
-                              <span>Lihat Foto Bukti</span>
+                              <span>Lihat Foto</span>
                             </a>
                           ) : (
-                            <span className="text-xs text-slate-400">—</span>
+                            <span className="text-xs text-slate-400">Tidak ada foto</span>
                           )}
                         </td>
                         <td className="py-3 px-4 text-right">

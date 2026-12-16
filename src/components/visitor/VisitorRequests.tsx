@@ -9,8 +9,8 @@ import {
   PlusCircle,
 } from 'lucide-react';
 import type {
+  InventoryItem,
   RequestItemType,
-  RequestStockItem,
   SarprasDatabase,
 } from '../../types/sarpras';
 import { getTodayISO } from '../../utils/formatters';
@@ -18,7 +18,7 @@ import { getTodayISO } from '../../utils/formatters';
 interface VisitorRequestsProps {
   db: SarprasDatabase;
   onCreateRequest: (input: {
-    stockId: string;
+    itemId: string;
     requestDate: string;
     requesterName: string;
     unitClass: string;
@@ -28,14 +28,23 @@ interface VisitorRequestsProps {
   onBackHome: () => void;
 }
 
-const ITEM_TYPES: Array<'Semua' | RequestItemType> = [
-  'Semua',
+const REQUEST_CATEGORIES: RequestItemType[] = [
   'Listrik',
   'Air',
   'Bahan Kimia',
   'Bahan Non-Kimia',
-  'Sarpras Lainnya',
 ];
+
+const FILTER_TABS: Array<'Semua' | RequestItemType> = [
+  'Semua',
+  ...REQUEST_CATEGORIES,
+];
+
+function mapInventoryCategory(item: InventoryItem): RequestItemType {
+  if (item.category === 'listrik') return 'Listrik';
+  if (item.category === 'air') return 'Air';
+  return item.subCategory === 'Bahan Kimia' ? 'Bahan Kimia' : 'Bahan Non-Kimia';
+}
 
 export function VisitorRequests({
   db,
@@ -45,7 +54,10 @@ export function VisitorRequests({
   const [requestDate, setRequestDate] = useState(getTodayISO());
   const [requesterName, setRequesterName] = useState('');
   const [unitClass, setUnitClass] = useState('');
-  const [selectedStockId, setSelectedStockId] = useState('');
+  const [formCategory, setFormCategory] = useState<'Semua' | RequestItemType>(
+    'Semua'
+  );
+  const [selectedItemId, setSelectedItemId] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [purpose, setPurpose] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -64,40 +76,55 @@ export function VisitorRequests({
     purpose: string;
   } | null>(null);
 
-  const selectedStock: RequestStockItem | undefined = useMemo(
-    () => db.requestStocks.find((s) => s.id === selectedStockId),
-    [db.requestStocks, selectedStockId]
+  const catalogItems = useMemo(
+    () =>
+      db.inventoryItems.map((item) => ({
+        item,
+        itemType: mapInventoryCategory(item),
+      })),
+    [db.inventoryItems]
   );
 
-  const filteredStocks = useMemo(() => {
-    return db.requestStocks.filter((stock) => {
-      if (typeFilter !== 'Semua' && stock.itemType !== typeFilter) return false;
+  const dropdownItems = useMemo(() => {
+    if (formCategory === 'Semua') return catalogItems;
+    return catalogItems.filter((entry) => entry.itemType === formCategory);
+  }, [catalogItems, formCategory]);
+
+  const selectedEntry = useMemo(
+    () => catalogItems.find((entry) => entry.item.id === selectedItemId),
+    [catalogItems, selectedItemId]
+  );
+  const selectedItem = selectedEntry?.item;
+
+  const filteredCatalog = useMemo(() => {
+    return catalogItems.filter(({ item, itemType }) => {
+      if (typeFilter !== 'Semua' && itemType !== typeFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
-          stock.name.toLowerCase().includes(q) ||
-          stock.itemType.toLowerCase().includes(q) ||
-          stock.notes.toLowerCase().includes(q)
+          item.name.toLowerCase().includes(q) ||
+          itemType.toLowerCase().includes(q) ||
+          item.location.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [db.requestStocks, typeFilter, searchQuery]);
+  }, [catalogItems, typeFilter, searchQuery]);
 
   const qtyNum = Number(quantity);
   const isQtyInvalid =
     !Number.isFinite(qtyNum) || qtyNum <= 0 || !Number.isInteger(qtyNum);
-  const isSelectedEmpty = Boolean(selectedStock && selectedStock.currentStock <= 0);
+  const isSelectedEmpty = Boolean(selectedItem && selectedItem.currentStock <= 0);
   const isQtyExceedingStock = Boolean(
-    selectedStock &&
-      selectedStock.currentStock > 0 &&
+    selectedItem &&
+      selectedItem.currentStock > 0 &&
       Number.isFinite(qtyNum) &&
-      qtyNum > selectedStock.currentStock
+      qtyNum > selectedItem.currentStock
   );
 
   const isSubmitDisabled =
     submitting ||
-    !selectedStock ||
+    !selectedItem ||
     isSelectedEmpty ||
     isQtyInvalid ||
     isQtyExceedingStock;
@@ -106,26 +133,26 @@ export function VisitorRequests({
     e.preventDefault();
     setFormError('');
 
-    if (!selectedStock) {
-      setFormError('Silakan pilih barang dari daftar stok yang tersedia.');
+    if (!selectedItem || !selectedEntry) {
+      setFormError('Silakan pilih barang dari daftar stok inventaris.');
       return;
     }
 
-    if (selectedStock.currentStock <= 0) {
+    if (selectedItem.currentStock <= 0) {
       setFormError(
-        `Stok "${selectedStock.name}" saat ini habis. Tidak dapat diajukan.`
+        `Stok "${selectedItem.name}" saat ini habis. Tidak dapat diajukan.`
       );
       return;
     }
 
-    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
-      setFormError('Jumlah permintaan harus lebih dari 0.');
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0 || !Number.isInteger(qtyNum)) {
+      setFormError('Jumlah permintaan harus berupa bilangan bulat lebih dari 0.');
       return;
     }
 
-    if (qtyNum > selectedStock.currentStock) {
+    if (qtyNum > selectedItem.currentStock) {
       setFormError(
-        `Jumlah melebihi sisa stok tersedia (${selectedStock.currentStock} ${selectedStock.unit}).`
+        `Jumlah melebihi sisa stok tersedia (${selectedItem.currentStock} ${selectedItem.unit}).`
       );
       return;
     }
@@ -135,28 +162,30 @@ export function VisitorRequests({
       return;
     }
 
+    const cleanQty = Math.round(qtyNum);
+    const snapshotInfo = {
+      itemName: selectedItem.name,
+      itemType: selectedEntry.itemType,
+      quantity: cleanQty,
+      unit: selectedItem.unit,
+      requesterName: requesterName.trim(),
+      unitClass: unitClass.trim(),
+      purpose: purpose.trim(),
+    };
+
     setSubmitting(true);
     try {
       await onCreateRequest({
-        stockId: selectedStock.id,
+        itemId: selectedItem.id,
         requestDate,
-        requesterName: requesterName.trim(),
-        unitClass: unitClass.trim(),
-        quantity: Math.round(qtyNum),
-        purpose: purpose.trim(),
+        requesterName: snapshotInfo.requesterName,
+        unitClass: snapshotInfo.unitClass,
+        quantity: cleanQty,
+        purpose: snapshotInfo.purpose,
       });
 
-      setSubmittedInfo({
-        itemName: selectedStock.name,
-        itemType: selectedStock.itemType,
-        quantity: Math.round(qtyNum),
-        unit: selectedStock.unit,
-        requesterName: requesterName.trim(),
-        unitClass: unitClass.trim(),
-        purpose: purpose.trim(),
-      });
-
-      setSelectedStockId('');
+      setSubmittedInfo(snapshotInfo);
+      setSelectedItemId('');
       setQuantity('1');
       setPurpose('');
     } catch (err) {
@@ -172,7 +201,8 @@ export function VisitorRequests({
     setSubmittedInfo(null);
     setFormError('');
     setRequestDate(getTodayISO());
-    setSelectedStockId('');
+    setFormCategory('Semua');
+    setSelectedItemId('');
     setQuantity('1');
     setPurpose('');
   }
@@ -185,9 +215,9 @@ export function VisitorRequests({
           Permintaan Barang Sarpras
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Pilih barang yang tersedia di stok Sarpras SMKN 3 Madiun, periksa sisa
-          stok secara real-time, lalu ajukan permintaan sesuai kebutuhan unit
-          atau kelas.
+          Pilih barang langsung dari stok Inventaris Sarpras SMKN 3 Madiun
+          (Listrik, Air, Bahan Kimia, dan Bahan Non-Kimia). Pengajuan langsung
+          tercatat &ldquo;Berhasil&rdquo; dan otomatis mengurangi stok.
         </p>
       </div>
 
@@ -202,11 +232,12 @@ export function VisitorRequests({
 
               <div className="space-y-2">
                 <h2 className="text-lg font-extrabold text-[#0F172A]">
-                  Permintaan Barang Terkirim!
+                  Permintaan Barang Berhasil!
                 </h2>
                 <p className="text-sm text-slate-600 leading-relaxed">
                   Berhasil mengajukan permintaan barang! Permintaan Anda telah
-                  tersimpan dan diteruskan ke Admin Sarpras SMKN 3 Madiun.
+                  tersimpan dengan status <strong>Berhasil</strong> dan stok
+                  inventaris otomatis terbarui.
                 </p>
               </div>
 
@@ -215,6 +246,12 @@ export function VisitorRequests({
                   <span className="text-slate-500">Barang Diminta</span>
                   <span className="font-bold text-[#0F172A] text-right">
                     {submittedInfo.itemName}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">Kategori</span>
+                  <span className="font-semibold text-slate-700">
+                    {submittedInfo.itemType}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -267,7 +304,7 @@ export function VisitorRequests({
                     Formulir Permintaan Barang
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Stok otomatis berkurang setelah pengajuan dikirim
+                    Terhubung real-time dengan stok Inventaris Admin
                   </p>
                 </div>
               </div>
@@ -337,51 +374,84 @@ export function VisitorRequests({
 
                 <div>
                   <label
+                    htmlFor="req-category"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    Kategori Inventaris
+                  </label>
+                  <select
+                    id="req-category"
+                    value={formCategory}
+                    onChange={(e) => {
+                      const nextCat = e.target.value as 'Semua' | RequestItemType;
+                      setFormCategory(nextCat);
+                      if (
+                        nextCat !== 'Semua' &&
+                        selectedEntry &&
+                        selectedEntry.itemType !== nextCat
+                      ) {
+                        setSelectedItemId('');
+                      }
+                      setFormError('');
+                    }}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
+                  >
+                    <option value="Semua">Semua Kategori Inventaris</option>
+                    {REQUEST_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
                     htmlFor="req-stock-select"
                     className="block text-xs font-semibold text-slate-700 mb-1.5"
                   >
-                    Pilih Barang dari Daftar Stok
+                    Pilih Barang dari Stok Inventaris
                   </label>
                   <select
                     id="req-stock-select"
                     required
-                    value={selectedStockId}
+                    value={selectedItemId}
                     onChange={(e) => {
-                      setSelectedStockId(e.target.value);
+                      setSelectedItemId(e.target.value);
                       setFormError('');
                     }}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                   >
                     <option value="">-- Pilih Barang Tersedia --</option>
-                    {db.requestStocks.map((stock) => (
+                    {dropdownItems.map(({ item, itemType }) => (
                       <option
-                        key={stock.id}
-                        value={stock.id}
-                        disabled={stock.currentStock <= 0}
+                        key={item.id}
+                        value={item.id}
+                        disabled={item.currentStock <= 0}
                       >
-                        {stock.name} ({stock.itemType}) —{' '}
-                        {stock.currentStock <= 0
+                        {item.name} ({itemType}) —{' '}
+                        {item.currentStock <= 0
                           ? 'Stok Habis'
-                          : `Sisa: ${stock.currentStock} ${stock.unit}`}
+                          : `Sisa: ${item.currentStock} ${item.unit}`}
                       </option>
                     ))}
                   </select>
 
-                  {selectedStock && (
+                  {selectedItem && selectedEntry && (
                     <div
-                      className={`mt-2 flex items-center justify-between rounded-lg px-3 py-2 text-xs ${
-                        selectedStock.currentStock <= 0
+                      className={`mt-2 flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs ${
+                        selectedItem.currentStock <= 0
                           ? 'bg-rose-50 text-rose-700 border border-rose-200'
                           : 'bg-[#E0F2FE] text-[#0F172A] border border-[#BAE6FD]'
                       }`}
                     >
-                      <span>
-                        Jenis: <strong>{selectedStock.itemType}</strong>
+                      <span className="truncate">
+                        {selectedEntry.itemType} · {selectedItem.location}
                       </span>
-                      <span className="font-mono font-bold">
-                        {selectedStock.currentStock <= 0
+                      <span className="font-mono font-bold shrink-0">
+                        {selectedItem.currentStock <= 0
                           ? 'Stok Habis (0)'
-                          : `Sisa Stok: ${selectedStock.currentStock} ${selectedStock.unit}`}
+                          : `Sisa Stok: ${selectedItem.currentStock} ${selectedItem.unit}`}
                       </span>
                     </div>
                   )}
@@ -399,7 +469,7 @@ export function VisitorRequests({
                       id="req-qty"
                       type="number"
                       min={1}
-                      max={selectedStock?.currentStock || undefined}
+                      max={selectedItem?.currentStock || undefined}
                       required
                       value={quantity}
                       onChange={(e) => setQuantity(e.target.value)}
@@ -418,7 +488,7 @@ export function VisitorRequests({
                       id="req-unit"
                       type="text"
                       readOnly
-                      value={selectedStock?.unit || '-'}
+                      value={selectedItem?.unit || '-'}
                       className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
                     />
                   </div>
@@ -434,12 +504,12 @@ export function VisitorRequests({
                   </div>
                 )}
 
-                {isQtyExceedingStock && selectedStock && (
+                {isQtyExceedingStock && selectedItem && (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs font-medium text-amber-800">
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
                     <span>
                       Jumlah permintaan ({qtyNum}) melebihi sisa stok tersedia (
-                      {selectedStock.currentStock} {selectedStock.unit}).
+                      {selectedItem.currentStock} {selectedItem.unit}).
                     </span>
                   </div>
                 )}
@@ -479,7 +549,7 @@ export function VisitorRequests({
           )}
         </div>
 
-        {/* Right: Real-Time Available Stock Catalog (No Visitor History Table) */}
+        {/* Right: Real-Time Unified Inventory Catalog (No Visitor History Table) */}
         <div className="xl:col-span-7 rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
             <div className="flex items-center gap-2.5">
@@ -488,7 +558,7 @@ export function VisitorRequests({
               </div>
               <div>
                 <h2 className="text-base font-bold text-[#0F172A]">
-                  Daftar Stok Barang Tersedia
+                  Daftar Stok Inventaris Tersedia
                 </h2>
                 <p className="text-xs text-slate-500">
                   Klik barang dengan stok tersedia untuk mengisi formulir otomatis
@@ -502,14 +572,14 @@ export function VisitorRequests({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari barang stok..."
+                placeholder="Cari barang inventaris..."
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-xs text-slate-900 focus:border-[#1E3A8A] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto px-5 py-3 border-b border-slate-100 bg-slate-50/60">
-            {ITEM_TYPES.map((t) => (
+            {FILTER_TABS.map((t) => (
               <button
                 key={t}
                 type="button"
@@ -526,24 +596,25 @@ export function VisitorRequests({
           </div>
 
           <div className="p-5">
-            {filteredStocks.length === 0 ? (
+            {filteredCatalog.length === 0 ? (
               <div className="py-10 text-center text-sm text-slate-500">
-                Belum ada daftar stok barang yang cocok dengan filter pencarian.
+                Belum ada data stok inventaris yang cocok dengan filter pencarian.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {filteredStocks.map((stock) => {
-                  const outOfStock = stock.currentStock <= 0;
-                  const lowStock = stock.currentStock > 0 && stock.currentStock < 5;
-                  const isSelected = selectedStockId === stock.id;
+                {filteredCatalog.map(({ item, itemType }) => {
+                  const outOfStock = item.currentStock <= 0;
+                  const lowStock = item.currentStock > 0 && item.currentStock < 5;
+                  const isSelected = selectedItemId === item.id;
 
                   return (
                     <button
-                      key={stock.id}
+                      key={item.id}
                       type="button"
                       disabled={outOfStock || Boolean(submittedInfo)}
                       onClick={() => {
-                        setSelectedStockId(stock.id);
+                        setFormCategory(itemType);
+                        setSelectedItemId(item.id);
                         setFormError('');
                       }}
                       className={`text-left rounded-xl border p-4 transition-all ${
@@ -557,10 +628,10 @@ export function VisitorRequests({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                            {stock.itemType}
+                            {itemType}
                           </span>
                           <h3 className="mt-1.5 text-sm font-bold text-[#0F172A] leading-snug">
-                            {stock.name}
+                            {item.name}
                           </h3>
                         </div>
 
@@ -575,13 +646,13 @@ export function VisitorRequests({
                         >
                           {outOfStock
                             ? 'Stok Habis'
-                            : `${stock.currentStock} ${stock.unit}`}
+                            : `${item.currentStock} ${item.unit}`}
                         </span>
                       </div>
 
-                      {stock.notes && (
+                      {item.location && (
                         <p className="mt-2 text-xs text-slate-500 truncate">
-                          {stock.notes}
+                          Lokasi: {item.location}
                         </p>
                       )}
                     </button>

@@ -1,5 +1,4 @@
 import * as XLSX from 'xlsx';
-import type { RequestItemType } from '../types/sarpras';
 import { getTodayISO } from './formatters';
 
 export type ExcelImportTarget =
@@ -7,12 +6,10 @@ export type ExcelImportTarget =
   | 'air'
   | 'bahan_kimia'
   | 'bahan_non_kimia'
-  | 'sarpras_asset'
-  | 'request_stock';
+  | 'sarpras_asset';
 
 export interface ParsedExcelStockRow {
   name: string;
-  itemType: RequestItemType;
   unit: string;
   receivedDate: string;
   quantity: number;
@@ -21,15 +18,6 @@ export interface ParsedExcelStockRow {
 
 export const EXCEL_TEMPLATE_HEADERS = [
   'Nama Barang',
-  'Satuan',
-  'Tanggal Terima Pengadaan (YYYY-MM-DD)',
-  'Jumlah Stok Masuk',
-  'Keterangan',
-] as const;
-
-export const REQUEST_STOCK_EXCEL_HEADERS = [
-  'Nama Barang',
-  'Jenis Barang',
   'Satuan',
   'Tanggal Terima Pengadaan (YYYY-MM-DD)',
   'Jumlah Stok Masuk',
@@ -96,37 +84,6 @@ const TEMPLATE_CONFIG: Record<
       ['Kabel Roll Heavy Duty 15 Meter', 'Unit', getTodayISO(), 5, 'Ruang Sarpras Utama'],
     ],
   },
-  request_stock: {
-    fileName: 'Template_Import_Stok_Permintaan_Barang_SMKN3_Madiun.xlsx',
-    sheetName: 'Stok Permintaan Barang',
-    headers: REQUEST_STOCK_EXCEL_HEADERS,
-    colWidths: [
-      { wch: 36 },
-      { wch: 20 },
-      { wch: 14 },
-      { wch: 38 },
-      { wch: 20 },
-      { wch: 32 },
-    ],
-    samples: [
-      [
-        'Spidol Whiteboard Snowman Hitam',
-        'Sarpras Lainnya',
-        'Pcs',
-        getTodayISO(),
-        30,
-        'Lemari ATK Ruang Sarpras',
-      ],
-      [
-        'Kertas HVS A4 80gr Sinar Dunia',
-        'Sarpras Lainnya',
-        'Pack',
-        getTodayISO(),
-        15,
-        'Gudang ATK Utama',
-      ],
-    ],
-  },
 };
 
 export function downloadStockTemplateXlsx(target: ExcelImportTarget): void {
@@ -181,7 +138,6 @@ function normalizeExcelDate(raw: unknown): string {
     return `${y}-${m}-${d}`;
   }
 
-  // Handle numeric string Excel serial date
   if (/^\d{4,6}(\.\d+)?$/.test(str)) {
     const num = Number(str);
     const parsed = XLSX.SSF.parse_date_code(num);
@@ -191,19 +147,6 @@ function normalizeExcelDate(raw: unknown): string {
   }
 
   return getTodayISO();
-}
-
-function normalizeRequestItemType(raw: unknown): RequestItemType {
-  const text = String(raw ?? '')
-    .trim()
-    .toLowerCase();
-  if (text.includes('listrik')) return 'Listrik';
-  if (text === 'air' || text.includes('instalasi air') || text.includes('sanitasi'))
-    return 'Air';
-  if (text.includes('non-kimia') || text.includes('non kimia'))
-    return 'Bahan Non-Kimia';
-  if (text.includes('kimia')) return 'Bahan Kimia';
-  return 'Sarpras Lainnya';
 }
 
 function parseQuantity(raw: unknown): number {
@@ -253,7 +196,6 @@ export async function parseStockExcelFile(file: File): Promise<{
     throw new Error('File Excel kosong atau tidak memiliki baris data.');
   }
 
-  // Locate header row cleanly (supports optional title rows above headers)
   let headerRowIndex = aoa.findIndex((row) =>
     Array.isArray(row) &&
     row.some((cell) => {
@@ -300,7 +242,6 @@ export async function parseStockExcelFile(file: File): Promise<{
     'nama item',
     'nama',
   ]);
-  const typeIdx = findColIndex(['jenis barang', 'jenis', 'kategori']);
   const unitIdx = findColIndex(['satuan', 'unit']);
   const dateIdx = findColIndex([
     'tanggal terima pengadaan (yyyy-mm-dd)',
@@ -340,15 +281,10 @@ export async function parseStockExcelFile(file: File): Promise<{
   for (const row of dataRows) {
     if (!Array.isArray(row)) continue;
 
-    // Ignore completely blank rows silently
     const hasAnyValue = row.some((cell) => String(cell ?? '').trim() !== '');
     if (!hasAnyValue) continue;
 
     const nameVal = String(row[nameIdx] ?? '').trim();
-    const itemTypeVal =
-      typeIdx !== -1
-        ? normalizeRequestItemType(row[typeIdx])
-        : 'Sarpras Lainnya';
     const unitVal =
       unitIdx !== -1 ? String(row[unitIdx] ?? '').trim() || 'Pcs' : 'Pcs';
     const dateVal =
@@ -364,7 +300,6 @@ export async function parseStockExcelFile(file: File): Promise<{
 
     parsedRows.push({
       name: nameVal,
-      itemType: itemTypeVal,
       unit: unitVal,
       receivedDate: dateVal,
       quantity: qtyNum,

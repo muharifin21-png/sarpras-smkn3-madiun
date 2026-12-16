@@ -25,7 +25,7 @@ interface VisitorDamageReportsProps {
     reporterName: string;
     location: string;
     description: string;
-    drivePhotoLink: string;
+    drivePhotoLink?: string;
   }) => Promise<void>;
 }
 
@@ -68,12 +68,17 @@ export function VisitorDamageReports({
       return;
     }
 
-    const cleanLink = sanitizeExternalUrl(drivePhotoLink);
-    if (!cleanLink) {
-      setFormError(
-        'Link Foto Kerusakan dari Google Drive wajib diisi dengan URL yang valid (diawali https://).'
-      );
-      return;
+    const rawLink = drivePhotoLink.trim();
+    let cleanLink = '';
+    if (rawLink) {
+      const sanitized = sanitizeExternalUrl(rawLink);
+      if (!sanitized) {
+        setFormError(
+          'Format Link Google Drive tidak valid. Gunakan link https://... atau kosongkan jika tidak melampirkan foto.'
+        );
+        return;
+      }
+      cleanLink = sanitized;
     }
 
     setSubmitting(true);
@@ -108,9 +113,9 @@ export function VisitorDamageReports({
           Layanan Laporan Kerusakan Sarana Prasarana
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Laporkan kerusakan fasilitas kelas, bengkel, laboratorium, atau instalasi dengan
-          mengunggah foto ke folder Google Drive sekolah lalu menempelkan link fotonya di
-          formulir.
+          Laporkan kerusakan fasilitas kelas, bengkel, laboratorium, atau instalasi.
+          Lampiran link foto Google Drive bersifat opsional jika ingin menyertakan
+          dokumentasi.
         </p>
       </div>
 
@@ -123,10 +128,10 @@ export function VisitorDamageReports({
               </div>
               <div>
                 <h3 className="text-base font-bold text-[#0F172A]">
-                  Panduan Upload Bukti ke Google Drive
+                  Panduan Upload Foto Google Drive
                 </h3>
                 <p className="text-xs text-slate-600">
-                  Wajib dilakukan sebelum mengirim laporan kerusakan
+                  Opsional — jika ingin melampirkan foto dokumentasi
                 </p>
               </div>
             </div>
@@ -134,8 +139,8 @@ export function VisitorDamageReports({
             <ol className="mt-4 space-y-2.5 text-xs sm:text-sm text-slate-700 list-decimal pl-5 leading-relaxed">
               <li>
                 Klik tombol{' '}
-                <strong>1. Buka Folder Google Drive &amp; Upload Foto Kerusakan</strong>{' '}
-                di bawah ini untuk membuka folder arsip resmi SMKN 3 Madiun.
+                <strong>Buka Folder Google Drive &amp; Upload Foto</strong>{' '}
+                di bawah ini jika ingin mengunggah foto/video kerusakan ke arsip resmi SMKN 3 Madiun.
               </li>
               <li>
                 Unggah foto atau video kerusakan yang jelas (beri nama file sesuai
@@ -144,7 +149,7 @@ export function VisitorDamageReports({
               <li>
                 Klik kanan / titik tiga pada file &rarr;{' '}
                 <strong>Bagikan / Salin Link</strong>, lalu tempelkan link tersebut pada
-                kolom wajib di formulir sebelah kanan.
+                kolom opsional di formulir sebelah kanan.
               </li>
             </ol>
 
@@ -155,7 +160,7 @@ export function VisitorDamageReports({
               className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#1D4ED8] transition-colors"
             >
               <ExternalLink className="h-4 w-4 shrink-0" />
-              <span>1. Buka Folder Google Drive &amp; Upload Foto Kerusakan</span>
+              <span>Buka Folder Google Drive (Opsional)</span>
             </a>
           </div>
         </div>
@@ -170,7 +175,7 @@ export function VisitorDamageReports({
                 Formulir Laporan Kerusakan
               </h3>
               <p className="text-xs text-slate-500">
-                Lengkapi detail lokasi, uraian kerusakan, dan link foto Google Drive
+                Lengkapi detail lokasi dan uraian kerusakan (link foto Drive opsional)
               </p>
             </div>
           </div>
@@ -261,26 +266,26 @@ export function VisitorDamageReports({
                 htmlFor="dmg-drive-link"
                 className="block text-xs font-semibold text-[#0F172A] mb-1.5"
               >
-                2. Tempel (Paste) Link Foto Kerusakan dari Google Drive{' '}
-                <span className="text-rose-600">*</span>
+                Link Foto Kerusakan Google Drive{' '}
+                <span className="font-normal text-slate-500">(Opsional)</span>
               </label>
               <div className="relative">
                 <Link2 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                 <input
                   id="dmg-drive-link"
                   type="url"
-                  required
                   value={drivePhotoLink}
                   onChange={(e) => {
                     setDrivePhotoLink(e.target.value);
                     if (formError) setFormError('');
                   }}
-                  placeholder="https://drive.google.com/file/d/..."
+                  placeholder="https://drive.google.com/file/d/... (boleh dikosongkan)"
                   className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
                 />
               </div>
               <p className="mt-1 text-[11px] text-slate-500">
-                Wajib diisi agar tombol Kirim Laporan Kerusakan dapat diproses.
+                Kolom ini bersifat opsional. Laporan tetap dapat dikirim meskipun
+                dikosongkan.
               </p>
             </div>
 
@@ -390,10 +395,10 @@ export function VisitorDamageReports({
                             className="inline-flex items-center gap-1.5 rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] px-2.5 py-1 text-xs font-semibold text-[#0F172A] hover:bg-[#BAE6FD] whitespace-nowrap transition-colors"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
-                            <span>Lihat Foto Kerusakan</span>
+                            <span>Lihat Foto</span>
                           </a>
                         ) : (
-                          <span className="text-xs text-slate-400">—</span>
+                          <span className="text-xs text-slate-400">Tidak ada foto</span>
                         )}
                       </td>
                       <td className="py-3 px-4">

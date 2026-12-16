@@ -1,9 +1,13 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
 import {
-  getFirestore,
   doc,
   getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  waitForPendingWrites,
   type Firestore,
 } from 'firebase/firestore';
 
@@ -44,7 +48,15 @@ let firestore: Firestore | null = null;
 if (isFirebaseConfigured) {
   app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
   auth = getAuth(app);
-  firestore = getFirestore(app);
+  try {
+    firestore = initializeFirestore(app, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    });
+  } catch {
+    firestore = getFirestore(app);
+  }
 }
 
 export const googleProvider = new GoogleAuthProvider();
@@ -118,5 +130,14 @@ export async function testFirestoreConnection(): Promise<boolean> {
       return false;
     }
     return true;
+  }
+}
+
+export async function flushFirestoreWrites(): Promise<void> {
+  if (!firestore) return;
+  try {
+    await waitForPendingWrites(firestore);
+  } catch {
+    // Non-blocking flush check
   }
 }

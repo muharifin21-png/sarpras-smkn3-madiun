@@ -34,8 +34,6 @@ import type {
   ItemRequest,
   PortalSection,
   PracticeMaterialCategory,
-  RequestItemType,
-  RequestStockItem,
   SarprasAsset,
   SarprasDatabase,
 } from './types/sarpras';
@@ -138,8 +136,17 @@ export default function App() {
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const notifWrapRef = useRef<HTMLDivElement | null>(null);
   const lastAccessPingRef = useRef<number>(0);
+  const lastSyncBumpRef = useRef<number>(0);
+  const [syncEpoch, setSyncEpoch] = useState(0);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const triggerSoftRefresh = useCallback(() => {
+    setDb((prev) => ({
+      ...prev,
+      lastUpdated: new Date().toISOString(),
+    }));
+  }, []);
 
   const pushToast = useCallback(
     (type: ToastMessage['type'], title: string, description?: string) => {
@@ -186,7 +193,27 @@ export default function App() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Boot connection check, Auth listener, and Public Firestore real-time subscriptions
+  // Multi-tab / Window Focus Auto-Sync (keeps user on active menu/tab)
+  useEffect(() => {
+    function handleResumeSync() {
+      if (document.visibilityState && document.visibilityState !== 'visible') {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastSyncBumpRef.current < 3000) return;
+      lastSyncBumpRef.current = now;
+      setSyncEpoch((prev) => prev + 1);
+    }
+
+    document.addEventListener('visibilitychange', handleResumeSync);
+    window.addEventListener('focus', handleResumeSync);
+    return () => {
+      document.removeEventListener('visibilitychange', handleResumeSync);
+      window.removeEventListener('focus', handleResumeSync);
+    };
+  }, []);
+
+  // Boot connection check & Auth listener
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
       setAuthReady(true);
@@ -223,6 +250,17 @@ export default function App() {
       setAuthReady(true);
     });
 
+    pingAccessStatus('Pengunjung', 'Membuka Portal SI-SARPRAS', true);
+
+    return () => {
+      unsubAuth();
+    };
+  }, [pushToast, pingAccessStatus]);
+
+  // Public Firestore real-time subscriptions (includes inventoryItems for unified Visitor Requests)
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+
     const unsubPublic = sarprasService.subscribePublicCollections(
       (partial) => {
         setDb((prev) => ({
@@ -235,23 +273,19 @@ export default function App() {
       }
     );
 
-    pingAccessStatus('Pengunjung', 'Membuka Portal SI-SARPRAS', true);
-
     return () => {
-      unsubAuth();
       unsubPublic();
     };
-  }, [pushToast, pingAccessStatus]);
+  }, [pushToast, syncEpoch]);
 
   const isAuthenticated = Boolean(authReady && adminUser);
   const inAdminView = mode === 'admin' && isAuthenticated;
 
-  // Admin-only Inventory Firestore Subscription (never exposed to visitors)
+  // Admin-only History Firestore Subscription (procurement & usage records)
   useEffect(() => {
     if (!isFirebaseConfigured || !isAuthenticated) {
       setDb((prev) => ({
         ...prev,
-        inventoryItems: [],
         procurementRecords: [],
         usageRecords: [],
       }));
@@ -266,12 +300,12 @@ export default function App() {
         }));
       },
       (errorMsg) => {
-        pushToast('error', 'Gagal Memuat Data Inventaris Admin', errorMsg);
+        pushToast('error', 'Gagal Memuat Riwayat Admin', errorMsg);
       }
     );
 
     return () => unsubAdmin();
-  }, [isAuthenticated, pushToast]);
+  }, [isAuthenticated, pushToast, syncEpoch]);
 
   // Auth Handlers
   function handleLoginSuccess(user: AdminUser) {
@@ -392,10 +426,11 @@ export default function App() {
     unitClass: string;
     quantity: number;
     phone: string;
-    proofPhotoUrl: string;
+    proofPhotoUrl?: string;
   }) {
     try {
       const loan = await sarprasService.createLoan(input);
+      triggerSoftRefresh();
       pushToast(
         'success',
         'Peminjaman Sarpras Diajukan',
@@ -416,10 +451,11 @@ export default function App() {
     reporterName: string;
     location: string;
     description: string;
-    drivePhotoLink: string;
+    drivePhotoLink?: string;
   }) {
     try {
       const report = await sarprasService.createDamageReport(input);
+      triggerSoftRefresh();
       pushToast(
         'success',
         'Laporan Kerusakan Terkirim',
@@ -436,7 +472,7 @@ export default function App() {
   }
 
   async function handleCreateItemRequest(input: {
-    stockId: string;
+    itemId: string;
     requestDate: string;
     requesterName: string;
     unitClass: string;
@@ -445,10 +481,11 @@ export default function App() {
   }) {
     try {
       const request = await sarprasService.createItemRequest(input);
+      triggerSoftRefresh();
       pushToast(
         'success',
-        'Permintaan Barang Terkirim',
-        `${request.itemName} (${request.quantity} ${request.unit}) berstatus Proses.`
+        'Permintaan Barang Berhasil',
+        `${request.itemName} (${request.quantity} ${request.unit}) berhasil diajukan & stok otomatis berkurang.`
       );
     } catch (err) {
       pushToast(
@@ -475,6 +512,7 @@ export default function App() {
   }) {
     try {
       const record = await sarprasService.recordProcurement(input);
+      triggerSoftRefresh();
       pushToast(
         'success',
         'Pengadaan Barang Tersimpan',
@@ -499,6 +537,7 @@ export default function App() {
   }) {
     try {
       const record = await sarprasService.recordStockPickup(input);
+      triggerSoftRefresh();
       pushToast(
         'success',
         'Pengambilan Stok Tercatat',
@@ -524,6 +563,7 @@ export default function App() {
         rows,
         db.inventoryItems
       );
+      triggerSoftRefresh();
       pushToast(
         'success',
         'Import Excel Berhasil',
@@ -544,6 +584,7 @@ export default function App() {
         rows,
         db.sarprasAssets
       );
+      triggerSoftRefresh();
       pushToast(
         'success',
         'Import Aset Sarpras Berhasil',
@@ -569,6 +610,7 @@ export default function App() {
   }) {
     try {
       await sarprasService.addInventoryItem(input);
+      triggerSoftRefresh();
       pushToast(
         'success',
         'Item Baru Ditambahkan',
@@ -600,6 +642,7 @@ export default function App() {
   ) {
     try {
       await sarprasService.updateInventoryItem(itemId, patch);
+      triggerSoftRefresh();
       pushToast('success', 'Data Barang Diperbarui');
     } catch (err) {
       pushToast(
@@ -613,6 +656,7 @@ export default function App() {
   async function handleDeleteInventoryItem(itemId: string) {
     try {
       await sarprasService.deleteInventoryItem(itemId);
+      triggerSoftRefresh();
       pushToast(
         'warning',
         'Item Dihapus',
@@ -630,6 +674,7 @@ export default function App() {
   async function handleDeleteUsage(usageId: string) {
     try {
       await sarprasService.deleteUsageRecord(usageId);
+      triggerSoftRefresh();
       pushToast(
         'warning',
         'Riwayat Dihapus',
@@ -651,6 +696,7 @@ export default function App() {
         returnDate,
         adminUser?.email || 'Admin Sarpras'
       );
+      triggerSoftRefresh();
       pushToast(
         'success',
         'Peminjaman Di-Release (Sudah Kembali)',
@@ -668,6 +714,7 @@ export default function App() {
   async function handleDeleteLoan(loanId: string) {
     try {
       await sarprasService.deleteLoanRecord(loanId);
+      triggerSoftRefresh();
       pushToast('warning', 'Data Peminjaman Dihapus');
     } catch (err) {
       pushToast(
@@ -687,6 +734,7 @@ export default function App() {
   }) {
     try {
       await sarprasService.addSarprasAsset(input);
+      triggerSoftRefresh();
       pushToast(
         'success',
         'Aset Sarpras Ditambahkan',
@@ -717,6 +765,7 @@ export default function App() {
   ) {
     try {
       await sarprasService.updateSarprasAsset(assetId, patch);
+      triggerSoftRefresh();
       pushToast('success', 'Data Aset Diperbarui');
     } catch (err) {
       pushToast(
@@ -730,6 +779,7 @@ export default function App() {
   async function handleDeleteAsset(assetId: string) {
     try {
       await sarprasService.deleteSarprasAsset(assetId);
+      triggerSoftRefresh();
       pushToast('warning', 'Aset Sarpras Dihapus');
     } catch (err) {
       pushToast(
@@ -746,6 +796,7 @@ export default function App() {
   ) {
     try {
       await sarprasService.updateDamageReport(reportId, patch);
+      triggerSoftRefresh();
       pushToast('success', 'Laporan Kerusakan Diperbarui');
     } catch (err) {
       pushToast(
@@ -759,28 +810,12 @@ export default function App() {
   async function handleDeleteDamageReport(reportId: string) {
     try {
       await sarprasService.deleteDamageReport(reportId);
+      triggerSoftRefresh();
       pushToast('warning', 'Laporan Kerusakan Dihapus');
     } catch (err) {
       pushToast(
         'error',
         'Gagal Menghapus Laporan',
-        err instanceof Error ? err.message : 'Terjadi kesalahan.'
-      );
-    }
-  }
-
-  async function handleReleaseRequest(requestId: string) {
-    try {
-      await sarprasService.releaseItemRequest(requestId);
-      pushToast(
-        'success',
-        'Permintaan Barang Selesai',
-        'Status permintaan telah diubah menjadi Selesai.'
-      );
-    } catch (err) {
-      pushToast(
-        'error',
-        'Gagal Release Permintaan',
         err instanceof Error ? err.message : 'Terjadi kesalahan.'
       );
     }
@@ -803,6 +838,7 @@ export default function App() {
   ) {
     try {
       await sarprasService.updateItemRequest(requestId, patch);
+      triggerSoftRefresh();
       pushToast('success', 'Data Permintaan Diperbarui');
     } catch (err) {
       pushToast(
@@ -816,6 +852,7 @@ export default function App() {
   async function handleDeleteRequest(requestId: string) {
     try {
       await sarprasService.deleteItemRequest(requestId);
+      triggerSoftRefresh();
       pushToast('warning', 'Permintaan Barang Dihapus');
     } catch (err) {
       pushToast(
@@ -826,115 +863,10 @@ export default function App() {
     }
   }
 
-  async function handleAddRequestStock(input: {
-    name: string;
-    itemType: RequestItemType;
-    unit: string;
-    initialStock: number;
-    receivedDate: string;
-    notes: string;
-  }) {
-    try {
-      await sarprasService.addRequestStock(input);
-      pushToast(
-        'success',
-        'Stok Permintaan Ditambahkan',
-        `${input.name} berhasil ditambahkan ke Master Stok Permintaan Barang.`
-      );
-    } catch (err) {
-      pushToast(
-        'error',
-        'Gagal Menambah Stok Permintaan',
-        err instanceof Error ? err.message : 'Terjadi kesalahan.'
-      );
-    }
-  }
-
-  async function handleRestockRequestStock(input: {
-    stockId: string;
-    quantity: number;
-    receivedDate: string;
-    notes?: string;
-  }) {
-    try {
-      await sarprasService.restockRequestStock(input);
-      pushToast(
-        'success',
-        'Stok Berhasil Ditambahkan',
-        `+${input.quantity} unit berhasil ditambahkan ke stok.`
-      );
-    } catch (err) {
-      pushToast(
-        'error',
-        'Gagal Menambah Stok',
-        err instanceof Error ? err.message : 'Terjadi kesalahan.'
-      );
-    }
-  }
-
-  async function handleUpdateRequestStock(
-    stockId: string,
-    patch: Partial<
-      Pick<
-        RequestStockItem,
-        | 'name'
-        | 'itemType'
-        | 'unit'
-        | 'totalReceived'
-        | 'currentStock'
-        | 'receivedDate'
-        | 'notes'
-      >
-    >
-  ) {
-    try {
-      await sarprasService.updateRequestStock(stockId, patch);
-      pushToast('success', 'Master Stok Permintaan Diperbarui');
-    } catch (err) {
-      pushToast(
-        'error',
-        'Gagal Memperbarui Stok',
-        err instanceof Error ? err.message : 'Terjadi kesalahan.'
-      );
-    }
-  }
-
-  async function handleDeleteRequestStock(stockId: string) {
-    try {
-      await sarprasService.deleteRequestStock(stockId);
-      pushToast('warning', 'Item Master Stok Dihapus');
-    } catch (err) {
-      pushToast(
-        'error',
-        'Gagal Menghapus Stok',
-        err instanceof Error ? err.message : 'Terjadi kesalahan.'
-      );
-    }
-  }
-
-  async function handleBulkImportRequestStocks(rows: ParsedExcelStockRow[]) {
-    try {
-      const result = await sarprasService.bulkImportRequestStocks(
-        rows,
-        db.requestStocks
-      );
-      pushToast(
-        'success',
-        'Import Excel Berhasil',
-        `Berhasil mengimpor ${rows.length} data barang dari Excel (${result.createdCount} baru, ${result.updatedCount} stok diperbarui).`
-      );
-    } catch (err) {
-      pushToast(
-        'error',
-        'Gagal Import Excel Stok Permintaan',
-        err instanceof Error ? err.message : 'Terjadi kesalahan.'
-      );
-    }
-  }
-
   async function handleSeedInitialData() {
     try {
       const count = await sarprasService.seedInitialData();
+      triggerSoftRefresh();
       pushToast(
         'success',
         'Data Contoh Awal Berhasil Diisi',
@@ -1596,15 +1528,8 @@ export default function App() {
           {adminSection === 'permintaan' && (
             <AdminRequestsTab
               db={db}
-              onReleaseRequest={handleReleaseRequest}
               onUpdateRequest={handleUpdateRequest}
               onDeleteRequest={handleDeleteRequest}
-              onAddRequestStock={handleAddRequestStock}
-              onRestockRequestStock={handleRestockRequestStock}
-              onUpdateRequestStock={handleUpdateRequestStock}
-              onDeleteRequestStock={handleDeleteRequestStock}
-              onBulkImportRequestStocks={handleBulkImportRequestStocks}
-              onParseError={(msg) => pushToast('error', 'Format Excel Tidak Valid', msg)}
             />
           )}
         </main>

@@ -57,9 +57,7 @@ export function AdminDashboard({
   const newDamageCount = db.damageReports.filter(
     (d) => d.status === 'Menunggu'
   ).length;
-  const pendingRequestsCount = db.itemRequests.filter(
-    (r) => r.status === 'Proses'
-  ).length;
+  const totalRequestsCount = db.itemRequests.length;
 
   const stockSparkline = useMemo(() => {
     const base = Math.max(8, Math.round((totalInventoryUnits + availableLoanUnits) / 6));
@@ -79,9 +77,9 @@ export function AdminDashboard({
   }, [activeLoansCount]);
 
   const reportSparkline = useMemo(() => {
-    const c = Math.max(2, newDamageCount + pendingRequestsCount);
+    const c = Math.max(2, newDamageCount + totalRequestsCount);
     return [c + 2, c + 1, c + 3, Math.max(1, c - 1), c + 1, c];
-  }, [newDamageCount, pendingRequestsCount]);
+  }, [newDamageCount, totalRequestsCount]);
 
   async function handleConfirmSeed() {
     setConfirmSeedOpen(false);
@@ -332,10 +330,10 @@ export function AdminDashboard({
               Laporan &amp; Permintaan
             </p>
             <p className="mt-2 text-3xl font-bold font-mono tabular-nums text-[#0F172A]">
-              {newDamageCount + pendingRequestsCount}
+              {newDamageCount + totalRequestsCount}
             </p>
             <p className="mt-2 text-xs font-semibold text-[#10B981]">
-              {newDamageCount} kerusakan baru · {pendingRequestsCount} permintaan
+              {newDamageCount} kerusakan baru · {totalRequestsCount} permintaan
             </p>
           </div>
           <SparklineArea

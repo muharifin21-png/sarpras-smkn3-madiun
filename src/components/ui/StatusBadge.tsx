@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, Wrench, AlertTriangle } from 'lucide-react';
 type StatusValue =
   | 'Proses Peminjaman'
   | 'Sudah Kembali'
+  | 'Berhasil'
   | 'Proses'
   | 'Selesai'
   | 'Menunggu'
@@ -26,6 +27,7 @@ export function StatusBadge({ status }: StatusBadgeProps) {
       );
     case 'Sudah Kembali':
     case 'Selesai':
+    case 'Berhasil':
       return (
         <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#DCFCE7] px-2.5 py-1 text-xs font-semibold text-[#15803D] whitespace-nowrap">
           <CheckCircle2 className="h-3.5 w-3.5 text-[#15803D] shrink-0" />
