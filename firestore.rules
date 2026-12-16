@@ -18,50 +18,41 @@ service cloud.firestore {
       return val is string && val.size() >= 1 && val.size() <= maxLen;
     }
 
+    function isValidExternalUrl(val) {
+      return isNonEmptyString(val, 1000) && val.matches('^https?://.*');
+    }
+
     // Health check document
     match /_health/{docId} {
       allow read: if true;
       allow write: if false;
     }
 
-    // 1. Master Inventaris Barang (Listrik, Air, Bahan Praktik)
-    match /inventoryItems/{itemId} {
+    // Real-time activity status indicator (Pengunjung & Admin)
+    match /metadata/activity_status {
       allow read: if true;
-      allow create, delete: if isAllowedAdmin() && isValidId(itemId);
-      allow update: if isAllowedAdmin()
-        || (
-          isValidId(itemId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentStock', 'updatedAt'])
-          && request.resource.data.currentStock is number
-          && request.resource.data.currentStock >= 0
-          && request.resource.data.currentStock < resource.data.currentStock
-          && isNonEmptyString(request.resource.data.updatedAt, 64)
-        );
+      allow create, update: if request.resource.data.keys().hasAll(['actor', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['actor', 'updatedAt', 'action'])
+        && request.resource.data.actor in ['Pengunjung', 'Admin']
+        && isNonEmptyString(request.resource.data.updatedAt, 64)
+        && (!('action' in request.resource.data)
+          || (request.resource.data.action is string && request.resource.data.action.size() <= 140));
+      allow delete: if false;
     }
 
-    // 2. Riwayat Pengadaan Barang Masuk (Khusus Admin)
+    // 1. Master Inventaris Barang (100% KHUSUS ADMIN)
+    match /inventoryItems/{itemId} {
+      allow read, write: if isAllowedAdmin() && isValidId(itemId);
+    }
+
+    // 2. Riwayat Pengadaan Barang Masuk (100% KHUSUS ADMIN)
     match /procurementRecords/{procId} {
       allow read, write: if isAllowedAdmin() && isValidId(procId);
     }
 
-    // 3. Riwayat Pengambilan Stok Pengunjung
+    // 3. Riwayat Pengambilan / Pemakaian Stok (100% KHUSUS ADMIN)
     match /usageRecords/{usageId} {
-      allow read: if true;
-      allow create: if isValidId(usageId)
-        && request.resource.data.keys().hasAll([
-          'id', 'itemId', 'itemName', 'category', 'unit',
-          'pickupDate', 'picName', 'unitClass', 'quantity', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'id', 'itemId', 'itemName', 'category', 'subCategory', 'unit',
-          'pickupDate', 'picName', 'unitClass', 'quantity', 'notes', 'createdAt'
-        ])
-        && request.resource.data.quantity is number
-        && request.resource.data.quantity > 0
-        && request.resource.data.category in ['listrik', 'air', 'bahan_praktik']
-        && isNonEmptyString(request.resource.data.picName, 120)
-        && isNonEmptyString(request.resource.data.unitClass, 120);
-      allow update, delete: if isAllowedAdmin();
+      allow read, write: if isAllowedAdmin() && isValidId(usageId);
     }
 
     // 4. Master Aset Peminjaman Sarpras
@@ -79,7 +70,7 @@ service cloud.firestore {
         );
     }
 
-    // 5. Catatan Peminjaman Sarpras
+    // 5. Catatan Peminjaman Sarpras (Wajib Link Google Drive)
     match /loanRecords/{loanId} {
       allow read: if true;
       allow create: if isValidId(loanId)
@@ -97,26 +88,27 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.borrowerName, 120)
         && isNonEmptyString(request.resource.data.unitClass, 120)
         && isNonEmptyString(request.resource.data.phone, 32)
-        && isNonEmptyString(request.resource.data.proofPhotoUrl, 600000);
+        && isValidExternalUrl(request.resource.data.proofPhotoUrl);
       allow update, delete: if isAllowedAdmin();
     }
 
-    // 6. Laporan Kerusakan
+    // 6. Laporan Kerusakan (Wajib Link Google Drive, tanpa Base64)
     match /damageReports/{reportId} {
       allow read: if true;
       allow create: if isValidId(reportId)
         && request.resource.data.keys().hasAll([
-          'id', 'reportDate', 'reporterName', 'location', 'description', 'status', 'createdAt'
+          'id', 'reportDate', 'reporterName', 'location', 'description',
+          'drivePhotoLink', 'status', 'createdAt'
         ])
         && request.resource.data.keys().hasOnly([
           'id', 'reportDate', 'reporterName', 'location', 'description',
-          'drivePhotoLink', 'fallbackPhotoUrl', 'status', 'createdAt'
+          'drivePhotoLink', 'status', 'createdAt'
         ])
         && request.resource.data.status == 'Menunggu'
         && isNonEmptyString(request.resource.data.reporterName, 120)
         && isNonEmptyString(request.resource.data.location, 200)
         && isNonEmptyString(request.resource.data.description, 1500)
-        && (!('fallbackPhotoUrl' in request.resource.data) || isNonEmptyString(request.resource.data.fallbackPhotoUrl, 600000));
+        && isValidExternalUrl(request.resource.data.drivePhotoLink);
       allow update, delete: if isAllowedAdmin();
     }
 

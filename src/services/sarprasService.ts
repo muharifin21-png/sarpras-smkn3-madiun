@@ -21,6 +21,7 @@ import {
   OperationType,
 } from '../firebase';
 import type {
+  ActivityStatusDoc,
   DamageReport,
   DamageStatus,
   InventoryCategory,
@@ -34,7 +35,8 @@ import type {
   SarprasDatabase,
   UsageRecord,
 } from '../types/sarpras';
-import { getTodayISO } from '../utils/formatters';
+import type { ParsedExcelStockRow } from '../utils/excelImportExport';
+import { getTodayISO, sanitizeExternalUrl } from '../utils/formatters';
 
 export const COLLECTIONS = {
   inventoryItems: 'inventoryItems',
@@ -44,6 +46,7 @@ export const COLLECTIONS = {
   loanRecords: 'loanRecords',
   damageReports: 'damageReports',
   itemRequests: 'itemRequests',
+  metadata: 'metadata',
 } as const;
 
 export const EMPTY_DATABASE: SarprasDatabase = {
@@ -54,6 +57,7 @@ export const EMPTY_DATABASE: SarprasDatabase = {
   loanRecords: [],
   damageReports: [],
   itemRequests: [],
+  activityStatus: null,
   lastUpdated: new Date().toISOString(),
 };
 
@@ -78,12 +82,146 @@ function stripUndefined<T extends object>(obj: T): T {
   return Object.fromEntries(entries) as T;
 }
 
+async function commitOperationsInChunks(
+  ops: Array<(batch: ReturnType<typeof writeBatch>) => void>
+): Promise<void> {
+  const db = requireFirestore();
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+    const batch = writeBatch(db);
+    const slice = ops.slice(i, i + CHUNK_SIZE);
+    for (const apply of slice) {
+      apply(batch);
+    }
+    await batch.commit();
+  }
+}
+
 export const sarprasService = {
   /**
-   * Real-time Firestore subscriptions for all Sarpras collections.
-   * Visitors & Admin receive instant live updates across devices.
+   * Record latest access or mutation timestamp to metadata/activity_status in Firestore.
    */
-  subscribeAll(
+  async recordActivityStatus(
+    actor: 'Pengunjung' | 'Admin',
+    action?: string
+  ): Promise<void> {
+    if (!isFirebaseConfigured || !firestore) return;
+    try {
+      const payload: ActivityStatusDoc = stripUndefined({
+        actor,
+        updatedAt: new Date().toISOString(),
+        action: action ? action.slice(0, 130) : undefined,
+      });
+      await setDoc(doc(firestore, COLLECTIONS.metadata, 'activity_status'), payload, {
+        merge: true,
+      });
+    } catch (err) {
+      // Non-blocking telemetry metadata update
+      console.warn('Gagal memperbarui status aktivitas real-time:', err);
+    }
+  },
+
+  /**
+   * Public real-time Firestore subscriptions (accessible without login):
+   * - sarprasAssets, loanRecords, damageReports, itemRequests, metadata/activity_status
+   */
+  subscribePublicCollections(
+    onUpdate: (partial: Partial<SarprasDatabase>) => void,
+    onError?: (message: string) => void
+  ): () => void {
+    if (!isFirebaseConfigured || !firestore) {
+      return () => {};
+    }
+
+    const db = firestore;
+    const unsubscribes: Unsubscribe[] = [];
+
+    const subscribeCollection = <T>(
+      colName: string,
+      key: keyof SarprasDatabase,
+      orderField: string
+    ) => {
+      const q = query(
+        collection(db, colName),
+        orderBy(orderField, 'desc'),
+        limit(300)
+      );
+      const unsub = onSnapshot(
+        q,
+        (snap) => {
+          const items = snap.docs.map((d) => ({
+            ...(d.data() as Record<string, unknown>),
+            id: d.id,
+          })) as T[];
+          onUpdate({
+            [key]: items,
+            lastUpdated: new Date().toISOString(),
+          } as Partial<SarprasDatabase>);
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, colName);
+          } catch (wrapped) {
+            onError?.(
+              wrapped instanceof Error
+                ? wrapped.message
+                : `Gagal memuat ${colName} dari Firestore.`
+            );
+          }
+        }
+      );
+      unsubscribes.push(unsub);
+    };
+
+    subscribeCollection<SarprasAsset>(
+      COLLECTIONS.sarprasAssets,
+      'sarprasAssets',
+      'updatedAt'
+    );
+    subscribeCollection<LoanRecord>(
+      COLLECTIONS.loanRecords,
+      'loanRecords',
+      'createdAt'
+    );
+    subscribeCollection<DamageReport>(
+      COLLECTIONS.damageReports,
+      'damageReports',
+      'createdAt'
+    );
+    subscribeCollection<ItemRequest>(
+      COLLECTIONS.itemRequests,
+      'itemRequests',
+      'createdAt'
+    );
+
+    const statusUnsub = onSnapshot(
+      doc(db, COLLECTIONS.metadata, 'activity_status'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as ActivityStatusDoc;
+          onUpdate({
+            activityStatus: data,
+          });
+        }
+      },
+      (err) => {
+        console.warn('Gagal memantau metadata/activity_status:', err);
+      }
+    );
+    unsubscribes.push(statusUnsub);
+
+    return () => {
+      for (const unsub of unsubscribes) {
+        unsub();
+      }
+    };
+  },
+
+  /**
+   * Admin-only real-time subscriptions for Inventory (Listrik, Air, Bahan Praktik),
+   * procurement history, and stock pickup history.
+   */
+  subscribeAdminInventory(
     onUpdate: (partial: Partial<SarprasDatabase>) => void,
     onError?: (message: string) => void
   ): () => void {
@@ -146,26 +284,6 @@ export const sarprasService = {
       'usageRecords',
       'createdAt'
     );
-    subscribeCollection<SarprasAsset>(
-      COLLECTIONS.sarprasAssets,
-      'sarprasAssets',
-      'updatedAt'
-    );
-    subscribeCollection<LoanRecord>(
-      COLLECTIONS.loanRecords,
-      'loanRecords',
-      'createdAt'
-    );
-    subscribeCollection<DamageReport>(
-      COLLECTIONS.damageReports,
-      'damageReports',
-      'createdAt'
-    );
-    subscribeCollection<ItemRequest>(
-      COLLECTIONS.itemRequests,
-      'itemRequests',
-      'createdAt'
-    );
 
     return () => {
       for (const unsub of unsubscribes) {
@@ -176,7 +294,6 @@ export const sarprasService = {
 
   /**
    * Seed initial realistic SMKN 3 Madiun sample data into Firestore (Admin only).
-   * Guarded to prevent overwriting existing data.
    */
   async seedInitialData(): Promise<number> {
     const db = requireFirestore();
@@ -194,74 +311,81 @@ export const sarprasService = {
       );
     }
 
-    const batch = writeBatch(db);
-    let totalOps = 0;
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
 
     for (const item of INITIAL_SARPRAS_DATA.inventoryItems) {
-      batch.set(
-        doc(db, COLLECTIONS.inventoryItems, item.id),
-        stripUndefined({ ...item })
+      ops.push((batch) =>
+        batch.set(
+          doc(db, COLLECTIONS.inventoryItems, item.id),
+          stripUndefined({ ...item })
+        )
       );
-      totalOps++;
     }
 
     for (const proc of INITIAL_SARPRAS_DATA.procurementRecords) {
-      batch.set(
-        doc(db, COLLECTIONS.procurementRecords, proc.id),
-        stripUndefined({ ...proc })
+      ops.push((batch) =>
+        batch.set(
+          doc(db, COLLECTIONS.procurementRecords, proc.id),
+          stripUndefined({ ...proc })
+        )
       );
-      totalOps++;
     }
 
     for (const usage of INITIAL_SARPRAS_DATA.usageRecords) {
-      batch.set(
-        doc(db, COLLECTIONS.usageRecords, usage.id),
-        stripUndefined({ ...usage })
+      ops.push((batch) =>
+        batch.set(
+          doc(db, COLLECTIONS.usageRecords, usage.id),
+          stripUndefined({ ...usage })
+        )
       );
-      totalOps++;
     }
 
     for (const asset of INITIAL_SARPRAS_DATA.sarprasAssets) {
-      batch.set(
-        doc(db, COLLECTIONS.sarprasAssets, asset.id),
-        stripUndefined({ ...asset })
+      ops.push((batch) =>
+        batch.set(
+          doc(db, COLLECTIONS.sarprasAssets, asset.id),
+          stripUndefined({ ...asset })
+        )
       );
-      totalOps++;
     }
 
     for (const loan of INITIAL_SARPRAS_DATA.loanRecords) {
-      batch.set(
-        doc(db, COLLECTIONS.loanRecords, loan.id),
-        stripUndefined({ ...loan })
+      ops.push((batch) =>
+        batch.set(
+          doc(db, COLLECTIONS.loanRecords, loan.id),
+          stripUndefined({ ...loan })
+        )
       );
-      totalOps++;
     }
 
     for (const dmg of INITIAL_SARPRAS_DATA.damageReports) {
-      batch.set(
-        doc(db, COLLECTIONS.damageReports, dmg.id),
-        stripUndefined({ ...dmg })
+      ops.push((batch) =>
+        batch.set(
+          doc(db, COLLECTIONS.damageReports, dmg.id),
+          stripUndefined({ ...dmg })
+        )
       );
-      totalOps++;
     }
 
     for (const req of INITIAL_SARPRAS_DATA.itemRequests) {
-      batch.set(
-        doc(db, COLLECTIONS.itemRequests, req.id),
-        stripUndefined({ ...req })
+      ops.push((batch) =>
+        batch.set(
+          doc(db, COLLECTIONS.itemRequests, req.id),
+          stripUndefined({ ...req })
+        )
       );
-      totalOps++;
     }
 
     try {
-      await batch.commit();
-      return totalOps;
+      await commitOperationsInChunks(ops);
+      await sarprasService.recordActivityStatus('Admin', 'Mengisi data contoh awal');
+      return ops.length;
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'seed_batch');
     }
   },
 
-  // 1. Visitor: Pengambilan Stok (Atomic runTransaction)
+  // 1. Admin: Catat Pengambilan / Pemakaian Stok (Atomic runTransaction)
   async recordStockPickup(input: {
     itemId: string;
     pickupDate: string;
@@ -280,7 +404,7 @@ export const sarprasService = {
     const usageRef = doc(db, COLLECTIONS.usageRecords, usageId);
 
     try {
-      return await runTransaction(db, async (tx) => {
+      const record = await runTransaction(db, async (tx) => {
         const itemSnap = await tx.get(itemRef);
         if (!itemSnap.exists()) {
           throw new Error('Barang tidak ditemukan di database.');
@@ -294,7 +418,7 @@ export const sarprasService = {
         }
 
         const now = new Date().toISOString();
-        const record: UsageRecord = stripUndefined({
+        const created: UsageRecord = stripUndefined({
           id: usageId,
           itemId: itemSnap.id,
           itemName: item.name,
@@ -313,10 +437,15 @@ export const sarprasService = {
           currentStock: item.currentStock - input.quantity,
           updatedAt: now,
         });
-        tx.set(usageRef, record);
+        tx.set(usageRef, created);
 
-        return record;
+        return created;
       });
+      await sarprasService.recordActivityStatus(
+        'Admin',
+        `Catat pengambilan ${record.itemName}`
+      );
+      return record;
     } catch (error) {
       handleFirestoreError(
         error,
@@ -349,7 +478,7 @@ export const sarprasService = {
     const procRef = doc(db, COLLECTIONS.procurementRecords, procId);
 
     try {
-      return await runTransaction(db, async (tx) => {
+      const record = await runTransaction(db, async (tx) => {
         if (input.itemId) {
           const itemRef = doc(db, COLLECTIONS.inventoryItems, input.itemId);
           const snap = await tx.get(itemRef);
@@ -364,7 +493,7 @@ export const sarprasService = {
             updatedAt: now,
           });
 
-          const record: ProcurementRecord = stripUndefined({
+          const created: ProcurementRecord = stripUndefined({
             id: procId,
             itemId: snap.id,
             itemName: item.name,
@@ -377,8 +506,8 @@ export const sarprasService = {
             notes: input.notes?.trim() || undefined,
             createdAt: now,
           });
-          tx.set(procRef, record);
-          return record;
+          tx.set(procRef, created);
+          return created;
         }
 
         const cleanName = input.newItemName?.trim();
@@ -404,7 +533,7 @@ export const sarprasService = {
           updatedAt: now,
         });
 
-        const record: ProcurementRecord = stripUndefined({
+        const created: ProcurementRecord = stripUndefined({
           id: procId,
           itemId: newItemId,
           itemName: newItem.name,
@@ -419,9 +548,14 @@ export const sarprasService = {
         });
 
         tx.set(newItemRef, newItem);
-        tx.set(procRef, record);
-        return record;
+        tx.set(procRef, created);
+        return created;
       });
+      await sarprasService.recordActivityStatus(
+        'Admin',
+        `Input pengadaan ${record.itemName}`
+      );
+      return record;
     } catch (error) {
       handleFirestoreError(
         error,
@@ -483,8 +617,226 @@ export const sarprasService = {
 
     try {
       await batch.commit();
+      await sarprasService.recordActivityStatus(
+        'Admin',
+        `Tambah barang ${newItem.name}`
+      );
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, COLLECTIONS.inventoryItems);
+    }
+  },
+
+  /**
+   * Bulk Import Excel (.xlsx) into Inventory (Listrik, Air, Bahan Kimia, Bahan Non-Kimia)
+   */
+  async bulkImportInventory(
+    target: 'listrik' | 'air' | 'bahan_kimia' | 'bahan_non_kimia',
+    rows: ParsedExcelStockRow[]
+  ): Promise<{ createdCount: number; updatedCount: number }> {
+    const db = requireFirestore();
+    const category: InventoryCategory =
+      target === 'listrik'
+        ? 'listrik'
+        : target === 'air'
+          ? 'air'
+          : 'bahan_praktik';
+    const subCategory: PracticeMaterialCategory | undefined =
+      target === 'bahan_kimia'
+        ? 'Bahan Kimia'
+        : target === 'bahan_non_kimia'
+          ? 'Bahan Non-Kimia'
+          : undefined;
+
+    const defaultLocation =
+      target === 'listrik'
+        ? 'Gudang Sarpras Utara'
+        : target === 'air'
+          ? 'Gudang Sanitasi'
+          : target === 'bahan_kimia'
+            ? 'Lab Kimia Analis'
+            : 'Bengkel Praktik';
+
+    const snap = await getDocs(collection(db, COLLECTIONS.inventoryItems));
+    const existingItems = snap.docs.map((d) => ({
+      ...(d.data() as InventoryItem),
+      id: d.id,
+    }));
+
+    const lookup = new Map<string, InventoryItem>();
+    for (const item of existingItems) {
+      if (item.category !== category) continue;
+      if (subCategory && item.subCategory !== subCategory) continue;
+      lookup.set(item.name.trim().toLowerCase(), item);
+    }
+
+    const now = new Date().toISOString();
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    let createdCount = 0;
+    let updatedCount = 0;
+
+    for (const row of rows) {
+      const key = row.name.trim().toLowerCase();
+      const matched = lookup.get(key);
+      const procId = createId('proc');
+
+      if (matched) {
+        const nextTotal = matched.totalReceived + row.quantity;
+        const nextCurrent = matched.currentStock + row.quantity;
+        matched.totalReceived = nextTotal;
+        matched.currentStock = nextCurrent;
+        matched.lastProcurementDate = row.receivedDate;
+
+        const targetRef = doc(db, COLLECTIONS.inventoryItems, matched.id);
+        ops.push((batch) =>
+          batch.update(targetRef, {
+            totalReceived: nextTotal,
+            currentStock: nextCurrent,
+            lastProcurementDate: row.receivedDate,
+            updatedAt: now,
+          })
+        );
+
+        const proc: ProcurementRecord = stripUndefined({
+          id: procId,
+          itemId: matched.id,
+          itemName: matched.name,
+          category,
+          subCategory,
+          unit: matched.unit,
+          receivedDate: row.receivedDate,
+          quantity: row.quantity,
+          supplier: row.notes || 'Import Excel (.xlsx)',
+          notes: row.notes || undefined,
+          createdAt: now,
+        });
+        ops.push((batch) =>
+          batch.set(doc(db, COLLECTIONS.procurementRecords, procId), proc)
+        );
+        updatedCount++;
+      } else {
+        const newId = createId('inv');
+        const newItem: InventoryItem = stripUndefined({
+          id: newId,
+          category,
+          subCategory,
+          name: row.name.trim(),
+          unit: row.unit.trim() || 'Pcs',
+          totalReceived: row.quantity,
+          currentStock: row.quantity,
+          lastProcurementDate: row.receivedDate,
+          location: row.notes || defaultLocation,
+          updatedAt: now,
+        });
+        lookup.set(key, newItem);
+
+        ops.push((batch) =>
+          batch.set(doc(db, COLLECTIONS.inventoryItems, newId), newItem)
+        );
+
+        const proc: ProcurementRecord = stripUndefined({
+          id: procId,
+          itemId: newId,
+          itemName: newItem.name,
+          category,
+          subCategory,
+          unit: newItem.unit,
+          receivedDate: row.receivedDate,
+          quantity: row.quantity,
+          supplier: row.notes || 'Import Excel (.xlsx)',
+          notes: row.notes || undefined,
+          createdAt: now,
+        });
+        ops.push((batch) =>
+          batch.set(doc(db, COLLECTIONS.procurementRecords, procId), proc)
+        );
+        createdCount++;
+      }
+    }
+
+    try {
+      await commitOperationsInChunks(ops);
+      await sarprasService.recordActivityStatus(
+        'Admin',
+        `Import Excel (${rows.length} baris stok)`
+      );
+      return { createdCount, updatedCount };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, COLLECTIONS.inventoryItems);
+    }
+  },
+
+  /**
+   * Bulk Import Excel (.xlsx) into Master Aset Sarpras
+   */
+  async bulkImportAssets(
+    rows: ParsedExcelStockRow[]
+  ): Promise<{ createdCount: number; updatedCount: number }> {
+    const db = requireFirestore();
+    const snap = await getDocs(collection(db, COLLECTIONS.sarprasAssets));
+    const existingAssets = snap.docs.map((d) => ({
+      ...(d.data() as SarprasAsset),
+      id: d.id,
+    }));
+
+    const lookup = new Map<string, SarprasAsset>();
+    for (const asset of existingAssets) {
+      lookup.set(asset.name.trim().toLowerCase(), asset);
+    }
+
+    const now = new Date().toISOString();
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    let createdCount = 0;
+    let updatedCount = 0;
+
+    for (const row of rows) {
+      const key = row.name.trim().toLowerCase();
+      const matched = lookup.get(key);
+
+      if (matched) {
+        const nextTotal = matched.totalStock + row.quantity;
+        const nextAvail = matched.availableStock + row.quantity;
+        matched.totalStock = nextTotal;
+        matched.availableStock = nextAvail;
+
+        const assetRef = doc(db, COLLECTIONS.sarprasAssets, matched.id);
+        ops.push((batch) =>
+          batch.update(assetRef, {
+            totalStock: nextTotal,
+            availableStock: nextAvail,
+            updatedAt: now,
+          })
+        );
+        updatedCount++;
+      } else {
+        const assetId = createId('ast');
+        const newAsset: SarprasAsset = {
+          id: assetId,
+          code: `SPR-${Math.floor(100 + Math.random() * 900)}`,
+          name: row.name.trim(),
+          condition: 'Baik',
+          totalStock: row.quantity,
+          availableStock: row.quantity,
+          location: row.notes || 'Ruang Sarpras Utama',
+          updatedAt: now,
+        };
+        lookup.set(key, newAsset);
+
+        ops.push((batch) =>
+          batch.set(doc(db, COLLECTIONS.sarprasAssets, assetId), newAsset)
+        );
+        createdCount++;
+      }
+    }
+
+    try {
+      await commitOperationsInChunks(ops);
+      await sarprasService.recordActivityStatus(
+        'Admin',
+        `Import Excel (${rows.length} baris aset sarpras)`
+      );
+      return { createdCount, updatedCount };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, COLLECTIONS.sarprasAssets);
     }
   },
 
@@ -512,6 +864,7 @@ export const sarprasService = {
           updatedAt: new Date().toISOString(),
         })
       );
+      await sarprasService.recordActivityStatus('Admin', 'Perbarui data inventaris');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -525,6 +878,7 @@ export const sarprasService = {
     const db = requireFirestore();
     try {
       await deleteDoc(doc(db, COLLECTIONS.inventoryItems, itemId));
+      await sarprasService.recordActivityStatus('Admin', 'Hapus item inventaris');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -538,6 +892,7 @@ export const sarprasService = {
     const db = requireFirestore();
     try {
       await deleteDoc(doc(db, COLLECTIONS.usageRecords, usageId));
+      await sarprasService.recordActivityStatus('Admin', 'Hapus riwayat pengambilan');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -547,7 +902,7 @@ export const sarprasService = {
     }
   },
 
-  // 3. Peminjaman Sarpras (Atomic runTransaction)
+  // 3. Visitor: Peminjaman Sarpras (Atomic runTransaction + Wajib Link Google Drive)
   async createLoan(input: {
     assetId: string;
     loanDate: string;
@@ -562,12 +917,19 @@ export const sarprasService = {
       throw new Error('Jumlah pinjam harus lebih dari 0.');
     }
 
+    const safeDriveUrl = sanitizeExternalUrl(input.proofPhotoUrl);
+    if (!safeDriveUrl) {
+      throw new Error(
+        'Link Foto Bukti Peminjaman dari Google Drive wajib diisi dengan URL yang valid (https://...).'
+      );
+    }
+
     const assetRef = doc(db, COLLECTIONS.sarprasAssets, input.assetId);
     const loanId = createId('loan');
     const loanRef = doc(db, COLLECTIONS.loanRecords, loanId);
 
     try {
-      return await runTransaction(db, async (tx) => {
+      const loan = await runTransaction(db, async (tx) => {
         const assetSnap = await tx.get(assetRef);
         if (!assetSnap.exists()) {
           throw new Error('Barang sarpras tidak ditemukan.');
@@ -581,7 +943,7 @@ export const sarprasService = {
         }
 
         const now = new Date().toISOString();
-        const loan: LoanRecord = {
+        const created: LoanRecord = {
           id: loanId,
           assetId: assetSnap.id,
           assetName: asset.name,
@@ -590,7 +952,7 @@ export const sarprasService = {
           unitClass: input.unitClass.trim(),
           quantity: input.quantity,
           phone: input.phone.trim(),
-          proofPhotoUrl: input.proofPhotoUrl,
+          proofPhotoUrl: safeDriveUrl,
           status: 'Proses Peminjaman',
           createdAt: now,
         };
@@ -599,10 +961,15 @@ export const sarprasService = {
           availableStock: asset.availableStock - input.quantity,
           updatedAt: now,
         });
-        tx.set(loanRef, loan);
+        tx.set(loanRef, created);
 
-        return loan;
+        return created;
       });
+      await sarprasService.recordActivityStatus(
+        'Pengunjung',
+        `Ajukan peminjaman ${loan.assetName}`
+      );
+      return loan;
     } catch (error) {
       handleFirestoreError(
         error,
@@ -651,6 +1018,10 @@ export const sarprasService = {
           });
         }
       });
+      await sarprasService.recordActivityStatus(
+        'Admin',
+        'Konfirmasi pengembalian sarpras'
+      );
     } catch (error) {
       handleFirestoreError(
         error,
@@ -686,6 +1057,7 @@ export const sarprasService = {
         }
         tx.delete(loanRef);
       });
+      await sarprasService.recordActivityStatus('Admin', 'Hapus data peminjaman');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -719,6 +1091,10 @@ export const sarprasService = {
 
     try {
       await setDoc(doc(db, COLLECTIONS.sarprasAssets, assetId), asset);
+      await sarprasService.recordActivityStatus(
+        'Admin',
+        `Tambah aset ${asset.name}`
+      );
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, COLLECTIONS.sarprasAssets);
     }
@@ -742,6 +1118,7 @@ export const sarprasService = {
           updatedAt: new Date().toISOString(),
         })
       );
+      await sarprasService.recordActivityStatus('Admin', 'Perbarui data aset sarpras');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -755,6 +1132,7 @@ export const sarprasService = {
     const db = requireFirestore();
     try {
       await deleteDoc(doc(db, COLLECTIONS.sarprasAssets, assetId));
+      await sarprasService.recordActivityStatus('Admin', 'Hapus aset sarpras');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -764,16 +1142,22 @@ export const sarprasService = {
     }
   },
 
-  // 4. Laporan Kerusakan
+  // 4. Visitor: Laporan Kerusakan (Wajib Link Google Drive)
   async createDamageReport(input: {
     reportDate: string;
     reporterName: string;
     location: string;
     description: string;
-    drivePhotoLink?: string;
-    fallbackPhotoUrl?: string;
+    drivePhotoLink: string;
   }): Promise<DamageReport> {
     const db = requireFirestore();
+    const safeDriveUrl = sanitizeExternalUrl(input.drivePhotoLink);
+    if (!safeDriveUrl) {
+      throw new Error(
+        'Link Foto Kerusakan dari Google Drive wajib diisi dengan URL yang valid (https://...).'
+      );
+    }
+
     const now = new Date().toISOString();
     const id = createId('dmg');
     const report: DamageReport = stripUndefined<DamageReport>({
@@ -782,14 +1166,17 @@ export const sarprasService = {
       reporterName: input.reporterName.trim(),
       location: input.location.trim(),
       description: input.description.trim(),
-      drivePhotoLink: input.drivePhotoLink?.trim() || undefined,
-      fallbackPhotoUrl: input.fallbackPhotoUrl || undefined,
+      drivePhotoLink: safeDriveUrl,
       status: 'Menunggu',
       createdAt: now,
     });
 
     try {
       await setDoc(doc(db, COLLECTIONS.damageReports, id), report);
+      await sarprasService.recordActivityStatus(
+        'Pengunjung',
+        `Kirim laporan kerusakan ${report.location}`
+      );
       return report;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, COLLECTIONS.damageReports);
@@ -806,6 +1193,7 @@ export const sarprasService = {
         doc(db, COLLECTIONS.damageReports, reportId),
         stripUndefined({ ...patch })
       );
+      await sarprasService.recordActivityStatus('Admin', 'Perbarui laporan kerusakan');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -819,6 +1207,7 @@ export const sarprasService = {
     const db = requireFirestore();
     try {
       await deleteDoc(doc(db, COLLECTIONS.damageReports, reportId));
+      await sarprasService.recordActivityStatus('Admin', 'Hapus laporan kerusakan');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -828,7 +1217,7 @@ export const sarprasService = {
     }
   },
 
-  // 5. Permintaan Barang
+  // 5. Visitor: Permintaan Barang
   async createItemRequest(input: {
     requestDate: string;
     requesterName: string;
@@ -862,6 +1251,10 @@ export const sarprasService = {
 
     try {
       await setDoc(doc(db, COLLECTIONS.itemRequests, id), request);
+      await sarprasService.recordActivityStatus(
+        'Pengunjung',
+        `Ajukan permintaan ${request.itemName}`
+      );
       return request;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, COLLECTIONS.itemRequests);
@@ -875,6 +1268,7 @@ export const sarprasService = {
         status: 'Selesai',
         completedDate: getTodayISO(),
       });
+      await sarprasService.recordActivityStatus('Admin', 'Selesaikan permintaan barang');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -905,6 +1299,7 @@ export const sarprasService = {
         doc(db, COLLECTIONS.itemRequests, requestId),
         stripUndefined({ ...patch })
       );
+      await sarprasService.recordActivityStatus('Admin', 'Perbarui permintaan barang');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -918,6 +1313,7 @@ export const sarprasService = {
     const db = requireFirestore();
     try {
       await deleteDoc(doc(db, COLLECTIONS.itemRequests, requestId));
+      await sarprasService.recordActivityStatus('Admin', 'Hapus permintaan barang');
     } catch (error) {
       handleFirestoreError(
         error,

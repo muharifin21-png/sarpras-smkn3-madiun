@@ -7,18 +7,20 @@ import {
   Plus,
   Pencil,
   X,
-  Image as ImageIcon,
+  ExternalLink,
 } from 'lucide-react';
 import type { LoanRecord, SarprasAsset, SarprasDatabase } from '../../types/sarpras';
+import type { ParsedExcelStockRow } from '../../utils/excelImportExport';
 import { exportToExcel, exportToPDF } from '../../utils/exportUtils';
 import {
   buildWhatsAppUrl,
   formatDateID,
   getTodayISO,
+  sanitizeExternalUrl,
 } from '../../utils/formatters';
 import { ConfirmModal } from '../ui/ConfirmModal';
+import { ExcelTemplateControls } from '../ui/ExcelTemplateControls';
 import { ExportButtons } from '../ui/ExportButtons';
-import { PhotoModal } from '../ui/PhotoModal';
 import { LowStockBadge, StatusBadge } from '../ui/StatusBadge';
 
 interface AdminLoansTabProps {
@@ -42,6 +44,8 @@ interface AdminLoansTabProps {
     >
   ) => void;
   onDeleteAsset: (assetId: string) => void;
+  onBulkImportAssets: (rows: ParsedExcelStockRow[]) => Promise<void>;
+  onParseError: (message: string) => void;
 }
 
 export function AdminLoansTab({
@@ -51,6 +55,8 @@ export function AdminLoansTab({
   onAddAsset,
   onUpdateAsset,
   onDeleteAsset,
+  onBulkImportAssets,
+  onParseError,
 }: AdminLoansTabProps) {
   const [activeSubTab, setActiveSubTab] = useState<'loans' | 'assets'>('loans');
   const [searchQuery, setSearchQuery] = useState('');
@@ -60,14 +66,6 @@ export function AdminLoansTab({
 
   // Return date map per loan row
   const [returnDates, setReturnDates] = useState<Record<string, string>>({});
-
-  // Lightbox
-  const [photoModal, setPhotoModal] = useState<{
-    open: boolean;
-    url: string | null;
-    title: string;
-    subtitle: string;
-  }>({ open: false, url: null, title: '', subtitle: '' });
 
   // Confirm release / delete
   const [releaseModal, setReleaseModal] = useState<{
@@ -144,6 +142,7 @@ export function AdminLoansTab({
       'No HP',
       'Barang',
       'Jumlah',
+      'Link Foto Bukti',
       'Status',
       'Tanggal Kembali',
     ];
@@ -154,6 +153,7 @@ export function AdminLoansTab({
       l.phone,
       l.assetName,
       l.quantity,
+      l.proofPhotoUrl || '—',
       l.status,
       formatDateID(l.returnDate),
     ]);
@@ -196,7 +196,14 @@ export function AdminLoansTab({
   }
 
   function handleExportAssetsExcel() {
-    const headers = ['Kode', 'Nama Barang', 'Kondisi', 'Lokasi', 'Total Stok', 'Sisa Stok'];
+    const headers = [
+      'Kode',
+      'Nama Barang',
+      'Kondisi',
+      'Lokasi',
+      'Total Stok',
+      'Sisa Stok',
+    ];
     const rows = filteredAssets.map((a) => [
       a.code,
       a.name,
@@ -270,63 +277,83 @@ export function AdminLoansTab({
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-6">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
-            Kelola Peminjaman &amp; Aset Sarpras
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Konfirmasi pengembalian barang (Release), hubungi peminjam via WhatsApp, atau
-            kelola master aset peminjaman.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('loans')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                activeSubTab === 'loans'
-                  ? 'bg-[#2563EB] text-white'
-                  : 'text-slate-700 hover:bg-[#E0F2FE]'
-              }`}
-            >
-              Monitoring Peminjaman
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('assets')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                activeSubTab === 'assets'
-                  ? 'bg-[#2563EB] text-white'
-                  : 'text-slate-700 hover:bg-[#E0F2FE]'
-              }`}
-            >
-              Master Aset Sarpras
-            </button>
+      <div className="flex flex-col gap-4 rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
+              Kelola Peminjaman &amp; Aset Sarpras
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Periksa link bukti Google Drive peminjam, konfirmasi pengembalian barang
+              (Release), atau kelola master aset peminjaman.
+            </p>
           </div>
 
-          {activeSubTab === 'assets' && (
-            <button
-              type="button"
-              onClick={() => setShowAddAsset(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Tambah Aset</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('loans')}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  activeSubTab === 'loans'
+                    ? 'bg-[#2563EB] text-white'
+                    : 'text-slate-700 hover:bg-[#E0F2FE]'
+                }`}
+              >
+                Monitoring Peminjaman
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('assets')}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  activeSubTab === 'assets'
+                    ? 'bg-[#2563EB] text-white'
+                    : 'text-slate-700 hover:bg-[#E0F2FE]'
+                }`}
+              >
+                Master Aset Sarpras
+              </button>
+            </div>
 
-          <ExportButtons
-            onExportExcel={
-              activeSubTab === 'loans' ? handleExportLoansExcel : handleExportAssetsExcel
-            }
-            onExportPDF={
-              activeSubTab === 'loans' ? handleExportLoansPDF : handleExportAssetsPDF
-            }
-          />
+            {activeSubTab === 'assets' && (
+              <button
+                type="button"
+                onClick={() => setShowAddAsset(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Tambah Aset</span>
+              </button>
+            )}
+
+            <ExportButtons
+              onExportExcel={
+                activeSubTab === 'loans'
+                  ? handleExportLoansExcel
+                  : handleExportAssetsExcel
+              }
+              onExportPDF={
+                activeSubTab === 'loans' ? handleExportLoansPDF : handleExportAssetsPDF
+              }
+            />
+          </div>
         </div>
+
+        {/* Template & Import Excel Bar on Master Aset Sarpras */}
+        {activeSubTab === 'assets' && (
+          <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">
+              Tambah atau perbarui master barang peminjaman sarpras sekaligus melalui
+              template Excel (.xlsx).
+            </p>
+            <ExcelTemplateControls
+              target="sarpras_asset"
+              label="Master Barang Peminjaman Sarpras"
+              onImportRows={onBulkImportAssets}
+              onParseError={onParseError}
+            />
+          </div>
+        )}
       </div>
 
       {/* Subtab 1: Loans Monitoring */}
@@ -388,6 +415,7 @@ export function AdminLoansTab({
                     const asset = assetStockMap.get(loan.assetId);
                     const avail = asset ? asset.availableStock : 0;
                     const chosenReturnDate = returnDates[loan.id] || getTodayISO();
+                    const safeDrive = sanitizeExternalUrl(loan.proofPhotoUrl);
                     const waHref = buildWhatsAppUrl(
                       loan.phone,
                       `Halo ${loan.borrowerName} (${loan.unitClass}), konfirmasi peminjaman Sarpras SMKN 3 Madiun: ${loan.assetName} (${loan.quantity} unit).`
@@ -427,31 +455,18 @@ export function AdminLoansTab({
                           {formatDateID(loan.loanDate)}
                         </td>
                         <td className="py-3 px-4">
-                          {loan.proofPhotoUrl ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPhotoModal({
-                                  open: true,
-                                  url: loan.proofPhotoUrl,
-                                  title: `Foto Bukti — ${loan.assetName}`,
-                                  subtitle: `${loan.borrowerName} (${loan.unitClass})`,
-                                })
-                              }
-                              className="inline-flex items-center rounded-lg border border-slate-200 p-1 hover:border-[#1E3A8A] transition-colors"
-                              title="Klik untuk memperbesar foto"
+                          {safeDrive ? (
+                            <a
+                              href={safeDrive}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] px-2.5 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#BAE6FD] whitespace-nowrap transition-colors"
                             >
-                              <img
-                                src={loan.proofPhotoUrl}
-                                alt={`Bukti ${loan.borrowerName}`}
-                                className="h-10 w-14 rounded object-cover"
-                              />
-                            </button>
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>Lihat Foto Bukti</span>
+                            </a>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                              <ImageIcon className="h-3.5 w-3.5" />
-                              Arsip
-                            </span>
+                            <span className="text-xs text-slate-400">—</span>
                           )}
                         </td>
                         <td className="py-3 px-4 text-right">
@@ -525,9 +540,9 @@ export function AdminLoansTab({
         /* Subtab 2: Master Assets */
         <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-            <h2 className="text-base font-bold text-[#0F172A]">
+            <h3 className="text-base font-bold text-[#0F172A]">
               Master Data Barang Peminjaman Sarpras
-            </h2>
+            </h3>
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               <input
@@ -862,16 +877,6 @@ export function AdminLoansTab({
         }}
         onCancel={() =>
           setDeleteConfirm({ open: false, type: 'loan', id: '', label: '' })
-        }
-      />
-
-      <PhotoModal
-        open={photoModal.open}
-        imageUrl={photoModal.url}
-        title={photoModal.title}
-        subtitle={photoModal.subtitle}
-        onClose={() =>
-          setPhotoModal({ open: false, url: null, title: '', subtitle: '' })
         }
       />
     </div>

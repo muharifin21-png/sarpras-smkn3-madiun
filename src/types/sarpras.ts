@@ -93,8 +93,7 @@ export interface DamageReport {
   reporterName: string;
   location: string;
   description: string;
-  drivePhotoLink?: string;
-  fallbackPhotoUrl?: string;
+  drivePhotoLink: string;
   status: DamageStatus;
   adminNotes?: string;
   createdAt: string;
@@ -124,6 +123,12 @@ export interface ItemRequest {
   createdAt: string;
 }
 
+export interface ActivityStatusDoc {
+  actor: 'Pengunjung' | 'Admin';
+  updatedAt: string;
+  action?: string;
+}
+
 export interface SarprasDatabase {
   inventoryItems: InventoryItem[];
   procurementRecords: ProcurementRecord[];
@@ -132,6 +137,7 @@ export interface SarprasDatabase {
   loanRecords: LoanRecord[];
   damageReports: DamageReport[];
   itemRequests: ItemRequest[];
+  activityStatus: ActivityStatusDoc | null;
   lastUpdated: string;
 }
 
@@ -145,7 +151,6 @@ export interface AdminUser {
 
 export type PortalSection =
   | 'home'
-  | 'inventaris'
   | 'peminjaman'
   | 'kerusakan'
   | 'permintaan';
@@ -154,7 +159,8 @@ export type AdminSection =
   | 'dashboard'
   | 'listrik'
   | 'air'
-  | 'bahan_praktik'
+  | 'bahan_kimia'
+  | 'bahan_non_kimia'
   | 'peminjaman'
   | 'kerusakan'
   | 'permintaan';

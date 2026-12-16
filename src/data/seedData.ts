@@ -1,10 +1,18 @@
 import type { SarprasDatabase } from '../types/sarpras';
 
+export const SCHOOL_DRIVE_LOAN_FOLDER_URL =
+  'https://drive.google.com/drive/folders/1WoPIUyjZYi055HS9KvgOwq80-fmoBbuv?usp=sharing';
+
 export const SCHOOL_DRIVE_DAMAGE_FOLDER_URL =
-  'https://drive.google.com/drive/folders/1y0pFnEJsw0SVQdsz5P7d1vd5bOT3ZMyE?usp=sharing';
+  'https://drive.google.com/drive/folders/1y0pFnEJsw0SVQdsz5P7d1vd5bOT3ZMyE?usp=drive_link';
 
 export const INITIAL_SARPRAS_DATA: SarprasDatabase = {
   lastUpdated: '2026-12-15T08:00:00.000Z',
+  activityStatus: {
+    actor: 'Admin',
+    updatedAt: '2026-12-15T08:00:00.000Z',
+    action: 'Inisialisasi data awal',
+  },
   inventoryItems: [
     // Instalasi Listrik
     {
@@ -436,7 +444,7 @@ export const INITIAL_SARPRAS_DATA: SarprasDatabase = {
       unitClass: 'XI Kimia Analisis 2',
       quantity: 1,
       phone: '085645123890',
-      proofPhotoUrl: '',
+      proofPhotoUrl: SCHOOL_DRIVE_LOAN_FOLDER_URL,
       status: 'Proses Peminjaman',
       createdAt: '2026-12-14T07:45:00.000Z',
     },
@@ -449,7 +457,7 @@ export const INITIAL_SARPRAS_DATA: SarprasDatabase = {
       unitClass: 'OSIS / Ruang Aula',
       quantity: 1,
       phone: '081234987654',
-      proofPhotoUrl: '',
+      proofPhotoUrl: SCHOOL_DRIVE_LOAN_FOLDER_URL,
       status: 'Proses Peminjaman',
       createdAt: '2026-12-14T08:15:00.000Z',
     },
@@ -462,7 +470,7 @@ export const INITIAL_SARPRAS_DATA: SarprasDatabase = {
       unitClass: 'XII TKR 1',
       quantity: 2,
       phone: '082139887711',
-      proofPhotoUrl: '',
+      proofPhotoUrl: SCHOOL_DRIVE_LOAN_FOLDER_URL,
       status: 'Sudah Kembali',
       returnDate: '2026-12-11',
       releasedBy: 'Admin Sarpras',
@@ -476,7 +484,7 @@ export const INITIAL_SARPRAS_DATA: SarprasDatabase = {
       reporterName: 'Andi Kurniawan, S.T',
       location: 'Bengkel TKR (Area Pit 2)',
       description: 'Stop kontak dinding 3 lubang terbakar ringan akibat beban berlebih gerinda.',
-      drivePhotoLink: 'https://drive.google.com/drive/folders/1y0pFnEJsw0SVQdsz5P7d1vd5bOT3ZMyE?usp=sharing',
+      drivePhotoLink: SCHOOL_DRIVE_DAMAGE_FOLDER_URL,
       status: 'Menunggu',
       createdAt: '2026-12-14T10:20:00.000Z',
     },
@@ -486,7 +494,7 @@ export const INITIAL_SARPRAS_DATA: SarprasDatabase = {
       reporterName: 'Dra. Endang Lestari',
       location: 'Lab Kimia Analis Ruang 2',
       description: 'Kran wastafel meja praktikum No. 4 menetes terus menerus (seal karet aus).',
-      drivePhotoLink: 'https://drive.google.com/drive/folders/1y0pFnEJsw0SVQdsz5P7d1vd5bOT3ZMyE?usp=sharing',
+      drivePhotoLink: SCHOOL_DRIVE_DAMAGE_FOLDER_URL,
       status: 'Sedang Diperbaiki',
       adminNotes: 'Sedang dijadwalkan penggantian kran oleh teknisi sanitasi.',
       createdAt: '2026-12-12T13:00:00.000Z',
@@ -497,6 +505,7 @@ export const INITIAL_SARPRAS_DATA: SarprasDatabase = {
       reporterName: 'Nadia Putri',
       location: 'Ruang Kelas X Kimia Industri 1',
       description: 'Dua buah lampu LED plafon bagian belakang berkedip dan mati total.',
+      drivePhotoLink: SCHOOL_DRIVE_DAMAGE_FOLDER_URL,
       status: 'Selesai',
       adminNotes: 'Sudah diganti dengan LED 18W baru pada 09 Des 2026.',
       createdAt: '2026-12-08T09:40:00.000Z',

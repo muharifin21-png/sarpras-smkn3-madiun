@@ -408,7 +408,9 @@ export function AdminDashboard({
                               ? 'listrik'
                               : item.category === 'air'
                                 ? 'air'
-                                : 'bahan_praktik'
+                                : item.subCategory === 'Bahan Kimia'
+                                  ? 'bahan_kimia'
+                                  : 'bahan_non_kimia'
                           )
                         }
                         className="rounded-xl bg-[#DBEAFE] px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-[#2563EB] hover:text-white transition-colors whitespace-nowrap"

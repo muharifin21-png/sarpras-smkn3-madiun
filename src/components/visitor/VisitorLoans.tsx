@@ -1,23 +1,23 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Handshake,
   Search,
-  Upload,
+  ExternalLink,
   CheckCircle2,
   AlertTriangle,
-  Image as ImageIcon,
-  X,
   Info,
   Loader2,
+  FolderUp,
+  Link2,
 } from 'lucide-react';
+import { SCHOOL_DRIVE_LOAN_FOLDER_URL } from '../../data/seedData';
 import type { SarprasAsset, SarprasDatabase } from '../../types/sarpras';
 import {
-  compressImageToBase64,
   formatDateID,
   getTodayISO,
+  sanitizeExternalUrl,
 } from '../../utils/formatters';
 import { LowStockBadge, StatusBadge } from '../ui/StatusBadge';
-import { PhotoModal } from '../ui/PhotoModal';
 
 interface VisitorLoansProps {
   db: SarprasDatabase;
@@ -46,19 +46,9 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
   const [unitClass, setUnitClass] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [phone, setPhone] = useState('');
-  const [proofPhotoBase64, setProofPhotoBase64] = useState('');
-  const [photoProcessing, setPhotoProcessing] = useState(false);
+  const [proofDriveUrl, setProofDriveUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
-
-  const [previewModal, setPreviewModal] = useState<{
-    open: boolean;
-    url: string | null;
-    title: string;
-    subtitle: string;
-  }>({ open: false, url: null, title: '', subtitle: '' });
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const filteredAssets = useMemo(() => {
     if (!assetSearch.trim()) return db.sarprasAssets;
@@ -90,23 +80,6 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
       return true;
     });
   }, [db.loanRecords, statusFilter, loanSearch]);
-
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFormError('');
-    setPhotoProcessing(true);
-    try {
-      const base64 = await compressImageToBase64(file, 800, 0.6);
-      setProofPhotoBase64(base64);
-    } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : 'Gagal memproses foto bukti.'
-      );
-    } finally {
-      setPhotoProcessing(false);
-    }
-  }
 
   function handleSelectAsset(asset: SarprasAsset) {
     setSelectedAssetId(asset.id);
@@ -144,9 +117,10 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
       return;
     }
 
-    if (!proofPhotoBase64) {
+    const validDriveUrl = sanitizeExternalUrl(proofDriveUrl);
+    if (!validDriveUrl) {
       setFormError(
-        'Upload foto bukti peminjam memegang barang wajib dilampirkan.'
+        'Link Foto Bukti Peminjaman dari Google Drive wajib diisi dengan URL yang valid (diawali https://).'
       );
       return;
     }
@@ -160,15 +134,14 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
         unitClass: unitClass.trim(),
         quantity: qtyNum,
         phone: phone.trim(),
-        proofPhotoUrl: proofPhotoBase64,
+        proofPhotoUrl: validDriveUrl,
       });
 
       setBorrowerName('');
       setUnitClass('');
       setQuantity('1');
       setPhone('');
-      setProofPhotoBase64('');
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      setProofDriveUrl('');
     } catch (err) {
       setFormError(
         err instanceof Error
@@ -180,20 +153,16 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
     }
   }
 
-  const approxKb = proofPhotoBase64
-    ? Math.round((proofPhotoBase64.length * 3) / 4 / 1024)
-    : 0;
-
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-6">
-        <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
-          Peminjaman Sarana &amp; Prasarana
-        </h1>
+        <h2 className="text-lg sm:text-xl font-bold text-[#0F172A]">
+          Layanan Peminjaman Sarana &amp; Prasarana
+        </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Lihat ketersediaan aset sarpras sekolah, isi formulir peminjaman, dan lampirkan
-          foto bukti saat memegang barang. Foto otomatis dikompresi ringan dan tersimpan
-          langsung di Firestore.
+          Lihat ketersediaan aset sarpras sekolah secara real-time, unggah foto bukti
+          memegang barang ke Google Drive sekolah, lalu tempelkan link foto tersebut pada
+          formulir peminjaman.
         </p>
       </div>
 
@@ -202,9 +171,9 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
         <div className="xl:col-span-7 rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
             <div>
-              <h2 className="text-base font-bold text-[#0F172A]">
+              <h3 className="text-base font-bold text-[#0F172A]">
                 Katalog Barang Sarpras
-              </h2>
+              </h3>
               <p className="text-xs text-slate-500">
                 Menampilkan total aset dan sisa stok yang siap dipinjam secara real-time.
               </p>
@@ -292,9 +261,9 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
               <Handshake className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#0F172A]">
+              <h3 className="text-base font-bold text-[#0F172A]">
                 Formulir Peminjaman Sarpras
-              </h2>
+              </h3>
               <p className="text-xs text-slate-500">
                 Status awal otomatis: Proses Peminjaman
               </p>
@@ -435,64 +404,62 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Upload Foto Bukti (Foto Peminjam Memegang Barang)
-              </label>
-
-              {!proofPhotoBase64 ? (
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#BAE6FD] bg-[#E0F2FE]/30 px-4 py-5 text-center hover:bg-[#E0F2FE]/60 transition-colors">
-                  <Upload className="h-6 w-6 text-[#0F172A]" />
-                  <span className="mt-2 text-xs font-semibold text-[#0F172A]">
-                    {photoProcessing
-                      ? 'Mengompresi foto...'
-                      : 'Klik untuk pilih / ambil foto bukti'}
-                  </span>
-                  <span className="mt-0.5 text-[11px] text-slate-500">
-                    Otomatis dikompresi ringan (~100–200KB) &amp; tersimpan di Firestore
-                  </span>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    className="sr-only"
-                  />
-                </label>
-              ) : (
-                <div className="relative rounded-xl border border-slate-200 bg-slate-50 p-2.5 flex items-center gap-3">
-                  <img
-                    src={proofPhotoBase64}
-                    alt="Pratinjau foto bukti peminjaman"
-                    className="h-20 w-24 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-slate-800">
-                      Foto Terkompresi Siap Dikirim (~{approxKb} KB)
-                    </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Disimpan langsung sebagai Base64 ringan di dokumen Firestore.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => {
-                      setProofPhotoBase64('');
-                      if (fileInputRef.current) fileInputRef.current.value = '';
-                    }}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
-                    aria-label="Hapus foto bukti"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+            {/* Google Drive Proof Upload Guide + Required Link Input */}
+            <div className="rounded-xl border border-[#BAE6FD] bg-[#E0F2FE]/45 p-4 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2563EB] text-white">
+                  <FolderUp className="h-4 w-4" />
                 </div>
-              )}
+                <div>
+                  <p className="text-xs font-bold text-[#0F172A]">
+                    Bukti Foto Peminjaman (Wajib via Google Drive)
+                  </p>
+                  <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                    Foto peminjam memegang barang wajib diunggah ke folder Drive resmi
+                    Sarpras, lalu salin link file-nya ke kolom di bawah ini.
+                  </p>
+                </div>
+              </div>
+
+              <a
+                href={SCHOOL_DRIVE_LOAN_FOLDER_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#080D1E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1E293B] transition-colors"
+              >
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                <span>1. Buka Folder Google Drive &amp; Upload Foto Bukti</span>
+              </a>
+
+              <div>
+                <label
+                  htmlFor="loan-drive-url"
+                  className="block text-xs font-semibold text-[#0F172A] mb-1.5"
+                >
+                  2. Tempel (Paste) Link Foto Bukti Peminjaman dari Google Drive{' '}
+                  <span className="text-rose-600">*</span>
+                </label>
+                <div className="relative">
+                  <Link2 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input
+                    id="loan-drive-url"
+                    type="url"
+                    required
+                    value={proofDriveUrl}
+                    onChange={(e) => {
+                      setProofDriveUrl(e.target.value);
+                      if (formError) setFormError('');
+                    }}
+                    placeholder="https://drive.google.com/file/d/..."
+                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#BAE6FD]"
+                  />
+                </div>
+              </div>
             </div>
 
             <button
               type="submit"
-              disabled={photoProcessing || submitting}
+              disabled={submitting}
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors"
             >
               {submitting ? (
@@ -514,9 +481,9 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
       <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div>
-            <h2 className="text-base font-bold text-[#0F172A]">
+            <h3 className="text-base font-bold text-[#0F172A]">
               Daftar Status Peminjaman Sarpras
-            </h2>
+            </h3>
             <p className="mt-0.5 text-xs text-slate-500 inline-flex items-center gap-1">
               <Info className="h-3.5 w-3.5 text-[#0F172A]" />
               Pengunjung hanya dapat melihat status; konfirmasi pengembalian dilakukan
@@ -576,74 +543,54 @@ export function VisitorLoans({ db, onCreateLoan }: VisitorLoansProps) {
                   </td>
                 </tr>
               ) : (
-                filteredLoans.map((loan) => (
-                  <tr key={loan.id} className="hover:bg-slate-50">
-                    <td className="py-3 px-4 text-xs font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                      {formatDateID(loan.loanDate)}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-slate-900">
-                        {loan.borrowerName}
-                      </div>
-                      <div className="text-xs text-slate-500">{loan.unitClass}</div>
-                    </td>
-                    <td className="py-3 px-4 font-medium text-slate-800">
-                      {loan.assetName}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
-                      {loan.quantity}
-                    </td>
-                    <td className="py-3 px-4">
-                      {loan.proofPhotoUrl ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPreviewModal({
-                              open: true,
-                              url: loan.proofPhotoUrl,
-                              title: `Bukti Peminjaman — ${loan.assetName}`,
-                              subtitle: `${loan.borrowerName} (${loan.unitClass})`,
-                            })
-                          }
-                          className="group relative inline-flex items-center gap-1.5 rounded-lg border border-slate-200 p-1 hover:border-[#1E3A8A] transition-colors"
-                        >
-                          <img
-                            src={loan.proofPhotoUrl}
-                            alt={`Bukti ${loan.borrowerName}`}
-                            referrerPolicy="no-referrer"
-                            className="h-9 w-12 rounded object-cover"
-                          />
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                          <ImageIcon className="h-3.5 w-3.5" />
-                          Arsip
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <StatusBadge status={loan.status} />
-                    </td>
-                    <td className="py-3 px-4 text-xs font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                      {formatDateID(loan.returnDate)}
-                    </td>
-                  </tr>
-                ))
+                filteredLoans.map((loan) => {
+                  const safeDrive = sanitizeExternalUrl(loan.proofPhotoUrl);
+                  return (
+                    <tr key={loan.id} className="hover:bg-slate-50">
+                      <td className="py-3 px-4 text-xs font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                        {formatDateID(loan.loanDate)}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-900">
+                          {loan.borrowerName}
+                        </div>
+                        <div className="text-xs text-slate-500">{loan.unitClass}</div>
+                      </td>
+                      <td className="py-3 px-4 font-medium text-slate-800">
+                        {loan.assetName}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
+                        {loan.quantity}
+                      </td>
+                      <td className="py-3 px-4">
+                        {safeDrive ? (
+                          <a
+                            href={safeDrive}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] px-2.5 py-1 text-xs font-semibold text-[#0F172A] hover:bg-[#BAE6FD] whitespace-nowrap transition-colors"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>Lihat Foto Bukti</span>
+                          </a>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <StatusBadge status={loan.status} />
+                      </td>
+                      <td className="py-3 px-4 text-xs font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                        {formatDateID(loan.returnDate)}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
-
-      <PhotoModal
-        open={previewModal.open}
-        imageUrl={previewModal.url}
-        title={previewModal.title}
-        subtitle={previewModal.subtitle}
-        onClose={() =>
-          setPreviewModal({ open: false, url: null, title: '', subtitle: '' })
-        }
-      />
     </div>
   );
 }
