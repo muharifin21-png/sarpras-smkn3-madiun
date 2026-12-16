@@ -82,15 +82,22 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
       aria-modal="true"
       aria-labelledby="login-modal-title"
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-2xl animate-slide-up overflow-hidden">
-        <div className="flex items-center justify-between bg-[#1E3A8A] px-6 py-4 text-white">
+      <div className="w-full max-w-md rounded-[20px] bg-white shadow-2xl animate-slide-up overflow-hidden">
+        <div
+          className="flex items-center justify-between px-6 py-4 text-white"
+          style={{
+            background: 'linear-gradient(135deg, #080D1E 0%, #1E293B 100%)',
+          }}
+        >
           <div className="flex items-center gap-2.5">
-            <ShieldCheck className="h-5 w-5 text-[#BAE6FD]" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-r from-[#3B82F6] to-[#2563EB] text-white">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
             <div>
               <h2 id="login-modal-title" className="text-base font-bold">
                 Login Admin Sarpras
               </h2>
-              <p className="text-xs text-[#BAE6FD]">
+              <p className="text-xs text-[#94A3B8]">
                 Autentikasi Google (Gmail Terdaftar)
               </p>
             </div>

@@ -28,21 +28,21 @@ export function ConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px] animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#080D1E]/55 p-4 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl animate-slide-up">
+      <div className="w-full max-w-md rounded-[20px] bg-white p-6 shadow-2xl animate-slide-up">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <div
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
                 isDanger
                   ? 'bg-rose-50 text-rose-600'
                   : isRelease
-                    ? 'bg-emerald-50 text-emerald-600'
-                    : 'bg-[#E0F2FE] text-[#1E3A8A]'
+                    ? 'bg-[#DCFCE7] text-[#15803D]'
+                    : 'bg-[#DBEAFE] text-[#2563EB]'
               }`}
             >
               {isRelease ? (
@@ -54,7 +54,7 @@ export function ConfirmModal({
             <div>
               <h3
                 id="confirm-modal-title"
-                className="text-base font-bold text-slate-900"
+                className="text-base font-bold text-[#0F172A]"
               >
                 {title}
               </h3>
@@ -75,19 +75,19 @@ export function ConfirmModal({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-[#F6F8FC] transition-colors whitespace-nowrap"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold text-white transition-colors whitespace-nowrap ${
+            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white transition-colors whitespace-nowrap ${
               isDanger
                 ? 'bg-rose-600 hover:bg-rose-700'
                 : isRelease
                   ? 'bg-emerald-600 hover:bg-emerald-700'
-                  : 'bg-[#1E3A8A] hover:bg-[#172554]'
+                  : 'bg-[#2563EB] hover:bg-[#1D4ED8]'
             }`}
           >
             {confirmLabel}

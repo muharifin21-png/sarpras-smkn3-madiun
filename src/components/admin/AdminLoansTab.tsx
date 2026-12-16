@@ -270,9 +270,9 @@ export function AdminLoansTab({
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-6">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1E3A8A]">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
             Kelola Peminjaman &amp; Aset Sarpras
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -288,7 +288,7 @@ export function AdminLoansTab({
               onClick={() => setActiveSubTab('loans')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 activeSubTab === 'loans'
-                  ? 'bg-[#1E3A8A] text-white'
+                  ? 'bg-[#2563EB] text-white'
                   : 'text-slate-700 hover:bg-[#E0F2FE]'
               }`}
             >
@@ -299,7 +299,7 @@ export function AdminLoansTab({
               onClick={() => setActiveSubTab('assets')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 activeSubTab === 'assets'
-                  ? 'bg-[#1E3A8A] text-white'
+                  ? 'bg-[#2563EB] text-white'
                   : 'text-slate-700 hover:bg-[#E0F2FE]'
               }`}
             >
@@ -311,7 +311,7 @@ export function AdminLoansTab({
             <button
               type="button"
               onClick={() => setShowAddAsset(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A8A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#172554] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
             >
               <Plus className="h-4 w-4" />
               <span>Tambah Aset</span>
@@ -331,7 +331,7 @@ export function AdminLoansTab({
 
       {/* Subtab 1: Loans Monitoring */}
       {activeSubTab === 'loans' ? (
-        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
             <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 w-fit">
               {(['Semua', 'Proses Peminjaman', 'Sudah Kembali'] as const).map((st) => (
@@ -341,7 +341,7 @@ export function AdminLoansTab({
                   onClick={() => setStatusFilter(st)}
                   className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                     statusFilter === st
-                      ? 'bg-white text-[#1E3A8A] shadow-xs'
+                      ? 'bg-white text-[#0F172A] shadow-xs'
                       : 'text-slate-600'
                   }`}
                 >
@@ -419,7 +419,7 @@ export function AdminLoansTab({
                           <div className="font-medium text-slate-900">
                             {loan.assetName}
                           </div>
-                          <div className="text-xs font-mono text-[#1E3A8A]">
+                          <div className="text-xs font-mono text-[#0F172A]">
                             Pinjam: {loan.quantity} Unit
                           </div>
                         </td>
@@ -523,9 +523,9 @@ export function AdminLoansTab({
         </div>
       ) : (
         /* Subtab 2: Master Assets */
-        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-            <h2 className="text-base font-bold text-[#1E3A8A]">
+            <h2 className="text-base font-bold text-[#0F172A]">
               Master Data Barang Peminjaman Sarpras
             </h2>
             <div className="relative w-full sm:w-64">
@@ -573,7 +573,7 @@ export function AdminLoansTab({
                         <button
                           type="button"
                           onClick={() => openEditAsset(asset)}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-[#E0F2FE] hover:text-[#1E3A8A]"
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-[#E0F2FE] hover:text-[#0F172A]"
                           aria-label={`Edit ${asset.name}`}
                         >
                           <Pencil className="h-4 w-4" />
@@ -607,7 +607,7 @@ export function AdminLoansTab({
       {showAddAsset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px] animate-fade-in">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl animate-slide-up overflow-hidden">
-            <div className="flex items-center justify-between bg-[#1E3A8A] px-5 py-3.5 text-white">
+            <div className="flex items-center justify-between bg-[#080D1E] px-5 py-3.5 text-white">
               <h3 className="text-sm font-bold">Tambah Aset Sarpras Baru</h3>
               <button
                 type="button"
@@ -697,7 +697,7 @@ export function AdminLoansTab({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#1E3A8A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#172554]"
+                  className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
                 >
                   Simpan Aset
                 </button>
@@ -711,7 +711,7 @@ export function AdminLoansTab({
       {editingAsset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px] animate-fade-in">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl animate-slide-up overflow-hidden">
-            <div className="flex items-center justify-between bg-[#1E3A8A] px-5 py-3.5 text-white">
+            <div className="flex items-center justify-between bg-[#080D1E] px-5 py-3.5 text-white">
               <h3 className="text-sm font-bold">Edit Aset Sarpras</h3>
               <button
                 type="button"
@@ -813,7 +813,7 @@ export function AdminLoansTab({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#1E3A8A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#172554]"
+                  className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
                 >
                   Simpan Perubahan
                 </button>

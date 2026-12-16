@@ -352,9 +352,9 @@ export function AdminInventoryTab({
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-6">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1E3A8A]">{title}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">{title}</h1>
           <p className="mt-1 text-sm text-slate-600">
             Input pengadaan barang masuk, pantau riwayat pengambilan pengunjung, dan
             kelola sisa stok barang secara real-time.
@@ -365,7 +365,7 @@ export function AdminInventoryTab({
           <button
             type="button"
             onClick={() => setShowAddModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A8A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#172554] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
             <span>Tambah Item Baru</span>
@@ -379,13 +379,13 @@ export function AdminInventoryTab({
       </div>
 
       {/* Input Pengadaan Barang Masuk */}
-      <div className="rounded-2xl border border-[#BAE6FD] bg-white p-5 sm:p-6">
+      <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-6">
         <div className="flex items-center gap-2.5 pb-4 border-b border-slate-100">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E0F2FE] text-[#1E3A8A]">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E0F2FE] text-[#0F172A]">
             <PackagePlus className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-[#1E3A8A]">
+            <h2 className="text-base font-bold text-[#0F172A]">
               Input Pengadaan Barang Masuk
             </h2>
             <p className="text-xs text-slate-500">
@@ -478,7 +478,7 @@ export function AdminInventoryTab({
           <div className="lg:col-span-2">
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#1E3A8A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#172554] transition-colors whitespace-nowrap"
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
             >
               <Check className="h-4 w-4" />
               <span>Tambah Stok</span>
@@ -488,7 +488,7 @@ export function AdminInventoryTab({
       </div>
 
       {/* Monitoring Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex flex-wrap items-center gap-2">
             {isPractice && (
@@ -501,7 +501,7 @@ export function AdminInventoryTab({
                     className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                       practiceTab === tab
                         ? 'bg-[#1E3A8A] text-white'
-                        : 'text-[#1E3A8A] hover:bg-[#BAE6FD]/60'
+                        : 'text-[#0F172A] hover:bg-[#BAE6FD]/60'
                     }`}
                   >
                     {tab}
@@ -516,7 +516,7 @@ export function AdminInventoryTab({
                 onClick={() => setStockFilter('Semua')}
                 className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                   stockFilter === 'Semua'
-                    ? 'bg-white text-[#1E3A8A] shadow-xs'
+                    ? 'bg-white text-[#0F172A] shadow-xs'
                     : 'text-slate-600'
                 }`}
               >
@@ -598,7 +598,7 @@ export function AdminInventoryTab({
                           <span
                             className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${
                               item.subCategory === 'Bahan Kimia'
-                                ? 'border-[#BAE6FD] bg-[#E0F2FE] text-[#1E3A8A]'
+                                ? 'border-[#BAE6FD] bg-[#E0F2FE] text-[#0F172A]'
                                 : 'border-slate-200 bg-slate-100 text-slate-700'
                             }`}
                           >
@@ -642,7 +642,7 @@ export function AdminInventoryTab({
                           <button
                             type="button"
                             onClick={() => openEditModal(item)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-[#E0F2FE] hover:text-[#1E3A8A] transition-colors"
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-[#E0F2FE] hover:text-[#0F172A] transition-colors"
                             aria-label={`Edit ${item.name}`}
                           >
                             <Pencil className="h-4 w-4" />
@@ -674,9 +674,9 @@ export function AdminInventoryTab({
       </div>
 
       {/* Full Usage History for Audit */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
         <div className="border-b border-slate-200 px-5 py-3.5">
-          <h3 className="text-sm font-bold text-[#1E3A8A]">
+          <h3 className="text-sm font-bold text-[#0F172A]">
             Log Lengkap Pengambilan Pengunjung ({categoryUsageHistory.length})
           </h3>
         </div>
@@ -710,7 +710,7 @@ export function AdminInventoryTab({
                     </td>
                     <td className="py-2.5 px-4 text-slate-700">{u.picName}</td>
                     <td className="py-2.5 px-4 text-slate-600">{u.unitClass}</td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-[#1E3A8A]">
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-[#0F172A]">
                       {u.quantity} {u.unit}
                     </td>
                     <td className="py-2.5 px-4 text-right">
@@ -742,7 +742,7 @@ export function AdminInventoryTab({
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px] animate-fade-in">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl animate-slide-up overflow-hidden">
-            <div className="flex items-center justify-between bg-[#1E3A8A] px-5 py-3.5 text-white">
+            <div className="flex items-center justify-between bg-[#080D1E] px-5 py-3.5 text-white">
               <h3 className="text-sm font-bold">Tambah Item Baru</h3>
               <button
                 type="button"
@@ -854,7 +854,7 @@ export function AdminInventoryTab({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#1E3A8A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#172554]"
+                  className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
                 >
                   Simpan Barang
                 </button>
@@ -868,7 +868,7 @@ export function AdminInventoryTab({
       {editingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px] animate-fade-in">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl animate-slide-up overflow-hidden">
-            <div className="flex items-center justify-between bg-[#1E3A8A] px-5 py-3.5 text-white">
+            <div className="flex items-center justify-between bg-[#080D1E] px-5 py-3.5 text-white">
               <h3 className="text-sm font-bold">Edit Data Barang</h3>
               <button
                 type="button"
@@ -978,7 +978,7 @@ export function AdminInventoryTab({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#1E3A8A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#172554]"
+                  className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
                 >
                   Simpan Perubahan
                 </button>

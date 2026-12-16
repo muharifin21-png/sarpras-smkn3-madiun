@@ -18,16 +18,9 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-[calc(100%-2rem)]"
+      className="fixed bottom-24 md:bottom-5 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-[calc(100%-2rem)]"
     >
       {toasts.map((toast) => {
-        const styles =
-          toast.type === 'success'
-            ? 'bg-white border-emerald-200 text-slate-900'
-            : toast.type === 'warning'
-              ? 'bg-white border-amber-200 text-slate-900'
-              : 'bg-white border-rose-200 text-slate-900';
-
         const Icon =
           toast.type === 'success'
             ? CheckCircle2
@@ -37,21 +30,25 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
 
         const iconColor =
           toast.type === 'success'
-            ? 'text-emerald-600'
+            ? 'text-[#15803D] bg-[#DCFCE7]'
             : toast.type === 'warning'
-              ? 'text-amber-600'
-              : 'text-rose-600';
+              ? 'text-[#B45309] bg-[#FEF3C7]'
+              : 'text-rose-600 bg-rose-50';
 
         return (
           <div
             key={toast.id}
-            className={`animate-slide-up flex items-start gap-3 rounded-xl border p-3.5 shadow-lg ${styles}`}
+            className="animate-slide-up flex items-start gap-3 rounded-[18px] bg-white p-3.5 shadow-[0_12px_32px_-4px_rgba(15,23,42,0.14)] border border-slate-100"
           >
-            <Icon className={`h-5 w-5 shrink-0 mt-0.5 ${iconColor}`} />
+            <div
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${iconColor}`}
+            >
+              <Icon className="h-4.5 w-4.5" />
+            </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-slate-900">{toast.title}</p>
+              <p className="text-sm font-bold text-[#0F172A]">{toast.title}</p>
               {toast.description && (
-                <p className="mt-0.5 text-xs text-slate-600 leading-relaxed">
+                <p className="mt-0.5 text-xs text-slate-500 leading-relaxed">
                   {toast.description}
                 </p>
               )}
@@ -59,7 +56,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}
-              className="rounded-md p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+              className="rounded-lg p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
               aria-label="Tutup notifikasi"
             >
               <X className="h-4 w-4" />

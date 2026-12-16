@@ -112,9 +112,9 @@ export function AdminDamageTab({
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-6">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1E3A8A]">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
             Kelola Laporan Kerusakan
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -130,7 +130,7 @@ export function AdminDamageTab({
         />
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 w-fit">
             {(['Semua', 'Menunggu', 'Sedang Diperbaiki', 'Selesai'] as const).map(
@@ -141,7 +141,7 @@ export function AdminDamageTab({
                   onClick={() => setStatusFilter(st)}
                   className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                     statusFilter === st
-                      ? 'bg-white text-[#1E3A8A] shadow-xs'
+                      ? 'bg-white text-[#0F172A] shadow-xs'
                       : 'text-slate-600'
                   }`}
                 >
@@ -195,7 +195,7 @@ export function AdminDamageTab({
                         {formatDateID(report.reportDate)}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-[#1E3A8A]">
+                        <div className="font-semibold text-[#0F172A]">
                           {report.location}
                         </div>
                         <div className="text-xs text-slate-600">
@@ -212,7 +212,7 @@ export function AdminDamageTab({
                               href={safeDrive}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] px-2.5 py-1 text-xs font-semibold text-[#1E3A8A] hover:bg-[#BAE6FD] whitespace-nowrap"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] px-2.5 py-1 text-xs font-semibold text-[#0F172A] hover:bg-[#BAE6FD] whitespace-nowrap"
                             >
                               <ExternalLink className="h-3 w-3" />
                               <span>Buka Drive</span>
@@ -264,7 +264,7 @@ export function AdminDamageTab({
                                 adminNotes: noteVal.trim(),
                               })
                             }
-                            className="rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-[#E0F2FE] hover:text-[#1E3A8A]"
+                            className="rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-[#E0F2FE] hover:text-[#0F172A]"
                             title="Simpan catatan"
                           >
                             <MessageSquarePlus className="h-3.5 w-3.5" />

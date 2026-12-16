@@ -164,9 +164,9 @@ export function AdminRequestsTab({
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-6">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1E3A8A]">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
             Kelola Permintaan Pengadaan Barang
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -182,7 +182,7 @@ export function AdminRequestsTab({
         />
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
@@ -193,7 +193,7 @@ export function AdminRequestsTab({
                   onClick={() => setStatusFilter(st)}
                   className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                     statusFilter === st
-                      ? 'bg-white text-[#1E3A8A] shadow-xs'
+                      ? 'bg-white text-[#0F172A] shadow-xs'
                       : 'text-slate-600'
                   }`}
                 >
@@ -264,7 +264,7 @@ export function AdminRequestsTab({
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-medium text-slate-900">{req.itemName}</div>
-                      <div className="text-xs font-semibold text-[#1E3A8A]">
+                      <div className="text-xs font-semibold text-[#0F172A]">
                         {req.itemType}
                       </div>
                     </td>
@@ -292,7 +292,7 @@ export function AdminRequestsTab({
                         <button
                           type="button"
                           onClick={() => openEdit(req)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-[#E0F2FE] hover:text-[#1E3A8A]"
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-[#E0F2FE] hover:text-[#0F172A]"
                           aria-label="Edit permintaan"
                         >
                           <Pencil className="h-4 w-4" />
@@ -321,7 +321,7 @@ export function AdminRequestsTab({
       {editingReq && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px] animate-fade-in">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl animate-slide-up overflow-hidden">
-            <div className="flex items-center justify-between bg-[#1E3A8A] px-5 py-3.5 text-white">
+            <div className="flex items-center justify-between bg-[#080D1E] px-5 py-3.5 text-white">
               <h3 className="text-sm font-bold">Edit Permintaan Barang</h3>
               <button
                 type="button"
@@ -411,7 +411,7 @@ export function AdminRequestsTab({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#1E3A8A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#172554]"
+                  className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
                 >
                   Simpan Perubahan
                 </button>

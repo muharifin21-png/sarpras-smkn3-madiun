@@ -113,8 +113,8 @@ export function VisitorRequests({ db, onCreateRequest }: VisitorRequestsProps) {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-        <h1 className="text-xl sm:text-2xl font-bold text-[#1E3A8A]">
+      <div className="rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-6">
+        <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
           Permintaan Pengadaan Barang
         </h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -125,13 +125,13 @@ export function VisitorRequests({ db, onCreateRequest }: VisitorRequestsProps) {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Form */}
-        <div className="xl:col-span-5 rounded-2xl border border-[#BAE6FD] bg-white p-5 sm:p-6">
+        <div className="xl:col-span-5 rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-6">
           <div className="flex items-center gap-2.5 pb-4 border-b border-slate-100">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E0F2FE] text-[#1E3A8A]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E0F2FE] text-[#0F172A]">
               <ClipboardList className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#1E3A8A]">
+              <h2 className="text-base font-bold text-[#0F172A]">
                 Formulir Permintaan Barang
               </h2>
               <p className="text-xs text-slate-500">
@@ -306,7 +306,7 @@ export function VisitorRequests({ db, onCreateRequest }: VisitorRequestsProps) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1E3A8A] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#172554] disabled:opacity-60 transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors"
             >
               <CheckCircle2 className="h-4 w-4" />
               <span>
@@ -317,9 +317,9 @@ export function VisitorRequests({ db, onCreateRequest }: VisitorRequestsProps) {
         </div>
 
         {/* List */}
-        <div className="xl:col-span-7 rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div className="xl:col-span-7 rounded-[20px] bg-white shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-            <h2 className="text-base font-bold text-[#1E3A8A]">
+            <h2 className="text-base font-bold text-[#0F172A]">
               Daftar Pengajuan Permintaan Barang
             </h2>
             <div className="flex flex-wrap items-center gap-2">
@@ -331,7 +331,7 @@ export function VisitorRequests({ db, onCreateRequest }: VisitorRequestsProps) {
                     onClick={() => setStatusFilter(st)}
                     className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                       statusFilter === st
-                        ? 'bg-white text-[#1E3A8A] shadow-xs'
+                        ? 'bg-white text-[#0F172A] shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -385,7 +385,7 @@ export function VisitorRequests({ db, onCreateRequest }: VisitorRequestsProps) {
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-medium text-slate-900">{req.itemName}</div>
-                        <div className="text-xs text-[#1E3A8A] font-medium">
+                        <div className="text-xs text-[#0F172A] font-medium">
                           {req.itemType}
                         </div>
                       </td>
